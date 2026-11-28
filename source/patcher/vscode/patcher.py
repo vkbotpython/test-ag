@@ -61,28 +61,96 @@ PART2_RE = re.compile(
 PART2_DONE_RE = re.compile(r"const\s+isChannelChanged\s*=\s*false\s*;")
 PART2_REPLACEMENT = "const isChannelChanged = false;"
 
+# ---------------------------------------------------------------------------
+# Современные сборки (extension.js минифицирован, начиная примерно с 1.13.x):
+#   m.appendLine("[INSTALL] Checking Antigravity releases...");
+#   let la=t!=null?t:Ac()             — итоговый путь до бинаря (с учётом override)
+#   let fg=db&&$c&&a&&!Rl&&!d;fg&&(... "[INSTALL] Release channel change detected" ...)
+# Идентификаторы минификатора меняются между релизами, поэтому они не хардкодятся,
+# а вычитываются из самого файла в момент патча.
+MODERN_ANCHOR_RE = re.compile(
+    r"([A-Za-z_$][\w$]*)\s*\.\s*appendLine\s*\(\s*"
+    r"(['\"])\[INSTALL\]\s*Checking Antigravity releases[^'\"]*\2"
+    r"\s*\)\s*;?"
+)
+MODERN_PATHVAR_RE = re.compile(
+    r"let\s+([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*)!=null\?\2:Ac\(\)"
+)
+# fs-модуль, объявленный бандлером: var na=(typeof require==="function"?require:function(){return{}})("fs")
+MODERN_FS_RE = re.compile(
+    r'var\s+([A-Za-z_$][\w$]*)=\(typeof require==="function"\?require:'
+    r'function\(\)\{return\{\}\}\)\("fs"\)'
+)
+MODERN_CHANNEL_LOG = "Release channel change detected"
+MODERN_CHANNEL_LET_RE = re.compile(r"let\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]{1,100});")
+MODERN_MARKER = "__AG_SKIP_REDOWNLOAD__"
+
+
+def _modern_injection(log_var, path_var, fs_var=None):
+    """Гuard возвращает уже скачанный бинарь до обращения к manifest и закачки.
+    Формат результата совпадает с ожидаемым hd(): {installPath, fellBackToExisting}."""
+    fs = fs_var + ".existsSync" if fs_var else 'require("fs").existsSync'
+    return (
+        "{/*" + MODERN_MARKER + "*/const __p=" + path_var + ";"
+        "if(__p){try{if(" + fs + "(__p)){"
+        + log_var + ".appendLine(\"[INSTALL] Existing binary found at \"+__p+"
+        "'. Skipping version check and re-download.');"
+        "return{installPath:__p,fellBackToExisting:!1};}"
+        "}catch{}}}"
+    )
+
+
+def _modern_channel_assignment(content):
+    """Находит (start, end, имя, выражение) для `let X=<expr>;X&&(... channel change ...)`."""
+    idx = content.find(MODERN_CHANNEL_LOG)
+    if idx < 0:
+        return None
+    candidates = list(MODERN_CHANNEL_LET_RE.finditer(content[:idx]))
+    if not candidates:
+        return None
+    m = candidates[-1]
+    name = m.group(1)
+    if not content[m.end():m.end() + len(name) + 3].startswith(name + "&&("):
+        return None
+    return m.start(2), m.end(2), name, m.group(2)
+
 
 def is_already_patched(content):
     """True, если обе части патча уже применены к extension.js."""
-    return (PART1_INJECT in content) and ("const isChannelChanged = false;" in content)
+    part1 = (PART1_INJECT in content) or (MODERN_MARKER in content)
+    part2 = ("const isChannelChanged = false;" in content)
+    if not part2:
+        assignment = _modern_channel_assignment(content)
+        part2 = bool(assignment and assignment[3].strip() in ("!1", "false"))
+    return part1 and part2
 
 
 def _apply_part1(content):
     """Возвращает (новый_контент, статус). Статус: 'applied'|'already'|'not-found'."""
-    if PART1_INJECT in content:
+    if PART1_INJECT in content or MODERN_MARKER in content:
         return content, "already"
+    # Сначала старый (неминифицированный) формат — он всё ещё встречается
+    # в старых установленных версиях расширения.
     m = PART1_ANCHOR_RE.search(content)
     if m:
         insert_at = m.end(1)
         new_content = content[:insert_at] + PART1_INJECT + content[insert_at:]
         return new_content, "applied"
-    # Фолбэк: точный поиск по маркеру (на случай экзотического форматирования)
     idx = content.find(PART1_ANCHOR)
-    if idx == -1:
-        return content, "not-found"
-    insert_at = idx + len(PART1_ANCHOR)
-    new_content = content[:insert_at] + PART1_INJECT + content[insert_at:]
-    return new_content, "applied"
+    if idx != -1:
+        insert_at = idx + len(PART1_ANCHOR)
+        new_content = content[:insert_at] + PART1_INJECT + content[insert_at:]
+        return new_content, "applied"
+    # Минифицированный формат: берём имена переменных из самого файла.
+    m = MODERN_ANCHOR_RE.search(content)
+    pv = MODERN_PATHVAR_RE.search(content)
+    if m and pv:
+        fm = MODERN_FS_RE.search(content)
+        insert_at = m.end()
+        injection = _modern_injection(m.group(1), pv.group(1), fm.group(1) if fm else None)
+        new_content = content[:insert_at] + injection + content[insert_at:]
+        return new_content, "applied"
+    return content, "not-found"
 
 
 def _apply_part2(content):
@@ -95,8 +163,16 @@ def _apply_part2(content):
             return new_content, "applied"
         return content, "already"
     new_content, n = PART2_RE.subn(PART2_REPLACEMENT, content)
-    if not n:
+    if n:
+        return new_content, "applied"
+    # Минифицированный формат: fg=... ; fg&&(... Release channel change ...)
+    assignment = _modern_channel_assignment(content)
+    if assignment is None:
         return content, "not-found"
+    start, end, _name, expr = assignment
+    if expr.strip() in ("!1", "false"):
+        return content, "already"
+    new_content = content[:start] + "!1" + content[end:]
     return new_content, "applied"
 
 

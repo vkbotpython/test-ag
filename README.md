@@ -552,6 +552,8 @@ const isChannelChanged = false;
 
 Без этого расширение считает release-канал изменённым и принудительно перекачивает бинарь, затирая пропатченный.
 
+> **Расширение 1.13.0+:** `extension.js` минифицирован — имена `outputChannel`, пути и флага канала (`fg`, `la`, `m`) генерируются сборщиком. Патчер больше не ищет захардкоженные идентификаторы: он находит вызов `appendLine('[INSTALL] Checking Antigravity releases...')`, объявление пути installPath (`let X=t!=null?t:Ac()`) и присваивание флага перед сообщением `Release channel change detected`, после чего подставляет найденные имена в инъекцию. Guard возвращает уже скачанный бинарь в формате `{installPath, fellBackToExisting}` (как ожидает современный `hd()`), а флаг смены канала принудительно выставляется в `false`. Старый неминифицированный формат (`lastInstalledUrl`, `manifestFetched`) продолжает поддерживаться.
+
 #### Дополнительно — патч скачанного бинаря
 
 Сразу после патча `extension.js` патчер предлагает применить agy-патч (см. выше) к скачанному расширением бинарю `~/.gemini/bin/antigravity` (или `~/.gemini/bin/agy`) — он содержит ту же проверку eligibility.
@@ -562,6 +564,19 @@ const isChannelChanged = false;
 - Откат: **RESTORE → `8`** восстанавливает `extension.js` из `.vscodebak`, а также предлагает восстановить бинарь `~/.gemini/bin` из `.agybak`.
 - После патча требуется перезагрузка окна VS Code (**Developer: Reload Window**).
 - Поиск расширения: `~/.vscode/extensions`, `~/.vscode-insiders/extensions`, `~/.vscode-oss/extensions`, `~/.vscode-server/extensions`, `~/.vscode-server-insiders/extensions` (или каталог из env `VSCODE_EXTENSIONS`). При нескольких версиях выбирается самая свежая по mtime.
+
+## ✅ Проверка совместимости патчей с новыми релизами
+
+Репозиторий содержит два теста, которые скачивают актуальные сборки и проверяют, что сигнатуры/паттерны патчера всё ещё находились в свежих версиях:
+
+| Тест | Что проверяет | Запуск |
+|---|---|---|
+| `test-agy` | Все бинари последнего релиза `google-antigravity/antigravity-cli` (8 архивов: linux/mac/windows × x64/arm64 + musl) | `python test-agy/test_cli_releases.py` |
+| `test-vscode` | Последний VSIX `google.google-antigravity` из Marketplace: PART 1/2, детекция и идемпотентность патча, синтаксис JS через `node --check` | `python test-vscode/test_extension_release.py` |
+
+Оба теста используют только стандартную библиотеку Python. Для экономии трафика можно задать кэш: `AGY_TEST_CACHE` и `AG_VSCODE_CACHE` соответственно; конкретную версию — `AGY_RELEASE_TAG` / `AG_VSCODE_VERSION`. Подробности по добавлению новых гейтов CLI — в `test-agy/AGENTS.md`.
+
+Актуальные проверенные версии: **Antigravity App 2.36.0** (`language_server`, x64 + ARM64), **Antigravity CLI 1.5.18** (все 8 архивов релиза), **Antigravity IDE (Standalone) 2.8.0** (`main.js`), **расширение VS Code 1.13.0** (`extension.js`).
 
 ## 🔍 Логика поиска файла
 
