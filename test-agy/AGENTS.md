@@ -87,3 +87,15 @@ python -m unittest discover -s test-agy -v
 - Для анализа можно ставить `capstone` через pip локально — это инструмент
   исследования, **не** зависимость проекта (проект и тест — только stdlib).
 - Комментарии в коде — на русском (конвенция репозитория).
+
+## 6. Другие гейты репозитория
+
+| Папка | Что проверяет | Патчер |
+|---|---|---|
+| `test-agy` | Байт-гейты CLI (`antigravity` / `agy`) | `source/patcher/agy/patcher.py` |
+| `test-vscode` | `extension.js` расширения VS Code | `source/patcher/vscode/patcher.py` |
+| `test-ide` | `main.js` Antigravity IDE (Standalone) | `source/patcher/ide/patcher.py` |
+| `test-manager` | `language_server` Antigravity App | `source/patcher/manager/patcher.py` |
+
+Все тесты — только stdlib (плюс сам патчер), скачанные архивы в git не коммитятся.
+Новые папки тестов должны содержать `AGENTS.md`, `__init__.py` и тест-скрипт.

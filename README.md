@@ -567,14 +567,16 @@ const isChannelChanged = false;
 
 ## ✅ Проверка совместимости патчей с новыми релизами
 
-Репозиторий содержит два теста, которые скачивают актуальные сборки и проверяют, что сигнатуры/паттерны патчера всё ещё находились в свежих версиях:
+Репозиторий содержит четыре теста, которые скачивают актуальные сборки и проверяют, что сигнатуры/паттерны патчера всё ещё находились в свежих версиях:
 
 | Тест | Что проверяет | Запуск |
 |---|---|---|
 | `test-agy` | Все бинари последнего релиза `google-antigravity/antigravity-cli` (8 архивов: linux/mac/windows × x64/arm64 + musl) | `python test-agy/test_cli_releases.py` |
 | `test-vscode` | Последний VSIX `google.google-antigravity` из Marketplace: PART 1/2, детекция и идемпотентность патча, синтаксис JS через `node --check` | `python test-vscode/test_extension_release.py` |
+| `test-ide` | Последняя сборка Antigravity IDE (Standalone) с antigravity.google/download: `main.js`, патч, детекция, идемпотентность, `node --check` | `python test-ide/test_ide_release.py` |
+| `test-manager` | Последняя сборка Antigravity App с antigravity.google/download: гейт `language_server` (x64/ARM64), патч, версия из `app.asar` | `python test-manager/test_manager_release.py` |
 
-Оба теста используют только стандартную библиотеку Python. Для экономии трафика можно задать кэш: `AGY_TEST_CACHE` и `AG_VSCODE_CACHE` соответственно; конкретную версию — `AGY_RELEASE_TAG` / `AG_VSCODE_VERSION`. Подробности по добавлению новых гейтов CLI — в `test-agy/AGENTS.md`.
+Все тесты используют только стандартную библиотеку Python (плюс сам патчер из `source/`). Для экономии трафика можно задать кэш: `AGY_TEST_CACHE`, `AG_VSCODE_CACHE`, `AG_IDE_CACHE`, `AG_MANAGER_CACHE`; конкретную версию — `AGY_RELEASE_TAG`, `AG_VSCODE_VERSION`, `AG_IDE_VERSION`, `AG_MANAGER_VERSION`. Для IDE/Manager можно передать готовый архив или бинарь через `AG_IDE_ARCHIVE` / `AG_MANAGER_ARCHIVE` (например для macOS/Windows, где архивы не tar.gz). Подробности по добавлению новых гейтов — в `AGENTS.md` соответствующей папки теста.
 
 Актуальные проверенные версии: **Antigravity App 2.36.0** (`language_server`, x64 + ARM64), **Antigravity CLI 1.5.18** (все 8 архивов релиза), **Antigravity IDE (Standalone) 2.8.0** (`main.js`), **расширение VS Code 1.13.0** (`extension.js`).
 
