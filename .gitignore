@@ -29,13 +29,15 @@ source/dist/
 *.bak
 *.bak-*
 
-# Downloaded CLI binaries and test-agy artifacts
+# Downloaded CLI binaries and test-agy artifacts.
+# Якоря '/' нужны: без них шаблон 'agy' игнорирует исходный модуль source/patcher/agy/.
+# Архивы и распакованные каталоги ('* extracted/') игнорируются глобально.
 *.tar.gz
 *.zip
-antigravity
-antigravity.exe
-agy
-agy.exe
+/antigravity
+/antigravity.exe
+/agy
+/agy.exe
 agy_arm64_macos
 agy_x64_win.exe
 agy-copy-*
