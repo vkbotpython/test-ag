@@ -15,16 +15,13 @@
 
 # 🔑 Open AG Patcher
 <p align="center">
-  <a href="https://github.com/AvenCores/open-antigravity-patcher"><img src="https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54" alt="Python"></a>
+  <a href="https://gitlab.com/avencores/open-antigravity-patcher"><img src="https://img.shields.io/badge/python-3670A0?style=for-the-badge&logo=python&logoColor=ffdd54" alt="Python"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=for-the-badge" alt="GPL-3.0 License"></a>
-  <a href="https://github.com/AvenCores/open-antigravity-patcher/releases/latest"><img src="https://img.shields.io/github/v/release/AvenCores/open-antigravity-patcher?style=for-the-badge" alt="Latest release"></a>
-  <a href="https://github.com/AvenCores/open-antigravity-patcher/stargazers"><img src="https://img.shields.io/github/stars/AvenCores/open-antigravity-patcher?style=for-the-badge" alt="GitHub stars"></a>
-  <img src="https://img.shields.io/github/forks/AvenCores/open-antigravity-patcher?style=for-the-badge" alt="GitHub forks">
-  <a href="https://github.com/AvenCores/open-antigravity-patcher/watchers">
-  <img src="https://img.shields.io/github/watchers/AvenCores/open-antigravity-patcher?style=for-the-badge" alt="GitHub Watchers"></a>
-  <a href="https://github.com/AvenCores/open-antigravity-patcher/releases"><img src="https://img.shields.io/github/downloads/AvenCores/open-antigravity-patcher/total?style=for-the-badge" alt="Downloads"></a>
-  <a href="https://github.com/AvenCores/open-antigravity-patcher/pulls"><img src="https://img.shields.io/github/issues-pr/AvenCores/open-antigravity-patcher?style=for-the-badge" alt="GitHub pull requests"></a>
-  <a href="https://github.com/AvenCores/open-antigravity-patcher/issues"><img src="https://img.shields.io/github/issues/AvenCores/open-antigravity-patcher?style=for-the-badge" alt="GitHub issues"></a>
+  <a href="https://gitlab.com/avencores/open-antigravity-patcher/-/tags"><img src="https://img.shields.io/gitlab/v/tag/avencores/open-antigravity-patcher?style=for-the-badge" alt="Latest GitLab tag"></a>
+  <a href="https://gitlab.com/avencores/open-antigravity-patcher/-/starrers"><img src="https://img.shields.io/gitlab/stars/avencores/open-antigravity-patcher?style=for-the-badge" alt="GitLab stars"></a>
+  <a href="https://gitlab.com/avencores/open-antigravity-patcher/-/forks"><img src="https://img.shields.io/gitlab/forks/avencores/open-antigravity-patcher?style=for-the-badge" alt="GitLab forks"></a>
+  <a href="https://gitlab.com/avencores/open-antigravity-patcher/-/merge_requests"><img src="https://img.shields.io/gitlab/merge-requests/open/avencores/open-antigravity-patcher?style=for-the-badge" alt="Open GitLab merge requests"></a>
+  <a href="https://gitlab.com/avencores/open-antigravity-patcher/-/work_items?type=ISSUE"><img src="https://img.shields.io/gitlab/issues/open/avencores/open-antigravity-patcher?style=for-the-badge" alt="Open GitLab issues"></a>
 </p>
 
 Опенсорс патчер для Antigravity 2.0, Antigravity IDE, Antigravity CLI и расширения Google Antigravity для VS Code: снимает регионные ограничения без VPN и смены региона аккаунта Google. Опенсурс аналог утилиты [Antigravity IDE в России без VPN и смены региона аккаунта Google](https://github.com/confeden/Antigravity).
