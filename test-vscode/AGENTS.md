@@ -23,6 +23,9 @@ python -m unittest discover -s test-vscode -v
 - `AG_VSCODE_VERSION` — версия вместо `latest` (например `1.13.0`).
 - `AG_VSCODE_CACHE` — каталог кэша VSIX между запусками.
 
+Для `latest` VSIX скачивается заново при каждом запуске, чтобы кэш не скрывал
+новый релиз. В выводе указывается фактическая версия из `extension/package.json`.
+
 VSIX Marketplace — это gzip-обёртка вокруг zip; внутри нужен `extension/extension.js`.
 Скачанные файлы **не коммитить**.
 

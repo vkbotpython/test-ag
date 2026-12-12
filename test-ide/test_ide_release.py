@@ -77,7 +77,9 @@ def _cache_path(workdir, url):
     name = urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/")[-1] or "ide.archive"
     m = re.search(r"/stable/([^/]+)/", url)
     token = m.group(1) if m else hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
-    return os.path.join(workdir, "%s-%s" % (token.replace("/", "_"), name))
+    # Имя архива совпадает у x64 и ARM64 — различаем полные URL.
+    url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return os.path.join(workdir, "%s-%s-%s" % (token.replace("/", "_"), url_hash, name))
 
 
 def _download(url, dest):
@@ -224,6 +226,14 @@ class IdeReleaseTests(unittest.TestCase):
         self.assertTrue(results[0]["Applied"])
         self.assertIn("resetIsTierGCPTos(),true", patched)
         self.assertTrue(ip.is_already_patched(patched))
+
+
+class ArchiveCacheTests(unittest.TestCase):
+    def test_architectures_have_distinct_cache_paths(self):
+        base = "https://example.com/antigravity/stable/2.10.0-build/"
+        x64 = _cache_path("cache", base + "linux-x64/Antigravity%20IDE.tar.gz")
+        arm64 = _cache_path("cache", base + "linux-arm/Antigravity%20IDE.tar.gz")
+        self.assertNotEqual(x64, arm64)
 
 
 if __name__ == "__main__":

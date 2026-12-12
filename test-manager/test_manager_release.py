@@ -79,7 +79,9 @@ def _cache_path(workdir, url):
     name = urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/")[-1] or "app.archive"
     m = re.search(r"/antigravity-hub/([^/]+)/", url)
     token = m.group(1) if m else hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
-    return os.path.join(workdir, "%s-%s" % (token.replace("/", "_"), name))
+    # Имя архива совпадает у x64 и ARM64 — различаем полные URL.
+    url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
+    return os.path.join(workdir, "%s-%s-%s" % (token.replace("/", "_"), url_hash, name))
 
 
 def _download(url, dest):
@@ -209,17 +211,19 @@ class ManagerReleaseTests(unittest.TestCase):
 
     def test_gate_fix_within_signature(self):
         """Fix не должен перезаписывать байты за пределами найденной сигнатуры."""
+        matched = []
         for sub in mp.MANAGER_GATE.gates:
-            try:
-                match = sub.sig.search(self.original)
-            except LookupError:
+            matches = list(sub.sig.finditer(self.original))
+            if not matches:
                 continue
-            if not match:
-                continue
-            self.assertLessEqual(len(sub.fix), match.end() - match.start(),
+            matched.append(sub.desc)
+            self.assertEqual(len(matches), 1, "%s: signature is not unique" % sub.desc)
+            match = matches[0]
+            self.assertLessEqual(sub.offset + len(sub.fix), match.end() - match.start(),
                                  "%s: fix is longer than signature" % sub.desc)
             self.assertIsNone(sub.patched.search(self.original),
                               "patched signature already present in fresh binary")
+        self.assertEqual(len(matched), 1, "expected exactly one gate, got %s" % matched)
 
     def test_asar_version_and_discovery(self):
         if not self.asar_data:
@@ -249,7 +253,11 @@ class ManagerReleaseTests(unittest.TestCase):
         """Оба гейта (x64 и ARM64) проверяются на синтетических байтах (без сети)."""
         cases = {
             "x64": bytes.fromhex("807808007405488b44240848894460"),
+            "x64-disp32": bytes.fromhex(
+                "807808007447488b94249000000048895060"
+                "488b94249800000048895068"),
             "arm64": bytes.fromhex("032040390300003600000000031006a9"),
+            "arm64-x3-w4": bytes.fromhex("64204039a4010036e4174aa9641406a9"),
         }
         for arch, sig in cases.items():
             with self.subTest(arch=arch):
@@ -265,6 +273,40 @@ class ManagerReleaseTests(unittest.TestCase):
                 self.extra_files.append(patched_path)
                 self.assertEqual(mp.get_status(patched_path)[0], "patched")
                 self.assertEqual(len(out), len(data))
+
+
+class ManagerGateRegressionTests(unittest.TestCase):
+    def test_arm64_rejects_different_bit_or_token_register(self):
+        """Похожий код с другим битом проверки или регистром токена не патчится."""
+        samples = (
+            bytes.fromhex("64204039a4010836e4174aa9641406a9"),  # tbz w4,#1
+            bytes.fromhex("64204039a4010036e4174aa9651406a9"),  # stp x5,x5
+        )
+        for sample in samples:
+            with self.subTest(sample=sample.hex()):
+                with self.assertRaises(LookupError):
+                    mp.MANAGER_GATE_ARM64_X3.find(sample)
+
+    def test_new_gates_reject_duplicate_sites(self):
+        """Неоднозначные сигнатуры новых вариантов должны приводить к отказу."""
+        cases = (
+            (mp.MANAGER_GATE_X64_DISP32, bytes.fromhex(
+                "807808007447488b94249000000048895060"
+                "488b94249800000048895068")),
+            (mp.MANAGER_GATE_ARM64_X3, bytes.fromhex("64204039a4010036e4174aa9641406a9")),
+        )
+        for gate, sample in cases:
+            with self.subTest(gate=gate.desc):
+                with self.assertRaisesRegex(LookupError, "not unique"):
+                    gate.find(sample + b"\x00" * 16 + sample)
+
+
+class ArchiveCacheTests(unittest.TestCase):
+    def test_architectures_have_distinct_cache_paths(self):
+        base = "https://example.com/antigravity-hub/2.40.0-build/"
+        x64 = _cache_path("cache", base + "linux-x64/Antigravity.tar.gz")
+        arm64 = _cache_path("cache", base + "linux-arm/Antigravity.tar.gz")
+        self.assertNotEqual(x64, arm64)
 
 
 if __name__ == "__main__":

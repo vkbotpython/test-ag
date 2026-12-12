@@ -124,6 +124,30 @@ def _find_agy_binaries(root):
     return sorted(found)
 
 
+class CliGateRegressionTests(unittest.TestCase):
+    def test_x64_alignment_nop_and_legacy_layout(self):
+        """NOP из 1.5.30 сохраняется, старый формат тоже поддерживается."""
+        for padding in (b"", bytes.fromhex("0f1f4000")):
+            with self.subTest(padding=padding.hex()):
+                original = (bytes.fromhex("4885c00f84bb01000080780800")
+                            + padding + bytes.fromhex("0f85ad010000"))
+                state, offsets, gate = agy.CLI_GATE_X64.resolve(original)
+                self.assertEqual(state, "unpatched")
+                self.assertEqual(offsets, [9])
+                patched = apply_patches_to_data(bytearray(original), [(9, gate)])
+                self.assertEqual(patched[:9], original[:9])
+                self.assertEqual(patched[13:], original[13:])
+                self.assertEqual(patched[9:13], bytes.fromhex("4885c090"))
+                self.assertEqual(gate.find(patched), ("patched", [9]))
+                self.assertIsNone(gate.sig.search(patched))
+
+    def test_x64_rejects_flag_changing_padding(self):
+        """Произвольные инструкции вместо NOP не должны совпадать."""
+        sample = bytes.fromhex("4885c00f84bb010000807808004883c0010f85ad010000")
+        with self.assertRaises(LookupError):
+            agy.CLI_GATE_X64.find(sample)
+
+
 class CliReleaseCompatibilityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

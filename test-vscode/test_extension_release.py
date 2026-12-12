@@ -20,6 +20,7 @@
 """
 import gzip
 import io
+import json
 import os
 import shutil
 import sys
@@ -56,7 +57,8 @@ class VscodeExtensionCompatibilityTests(unittest.TestCase):
             cls._cleanup = True
 
         vsix = os.path.join(cls.workdir, "%s-%s.vsix" % (EXTENSION, version))
-        if not os.path.isfile(vsix) or os.path.getsize(vsix) < 1000:
+        # latest меняется на сервере: такой кэш нельзя считать актуальным.
+        if version == "latest" or not os.path.isfile(vsix) or os.path.getsize(vsix) < 1000:
             req = urllib.request.Request(VSIX_URL % version,
                                          headers={"User-Agent": USER_AGENT})
             try:
@@ -65,20 +67,21 @@ class VscodeExtensionCompatibilityTests(unittest.TestCase):
             except Exception as e:
                 raise unittest.SkipTest("no network access to VS Code Marketplace: %s" % e)
             os.replace(vsix + ".part", vsix)
-        print("\nVS Code extension version: %s (%d bytes)" % (version, os.path.getsize(vsix)))
-
         try:
             with open(vsix, "rb") as f:
                 raw = f.read()
             if raw[:2] == b"\x1f\x8b":  # Marketplace отдаёт gzip-обёртку вокруг zip
                 raw = gzip.decompress(raw)
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                cls.version = json.loads(z.read("extension/package.json"))["version"]
                 entries = [n for n in z.namelist() if n.endswith("/extension.js")]
                 if not entries:
                     raise ValueError("VSIX has no extension.js")
                 cls.original = z.read(entries[0]).decode("utf-8")
         except Exception as e:
             raise unittest.SkipTest("could not read extension.js from VSIX: %s" % e)
+        print("\nVS Code extension version: %s (%d bytes)"
+              % (cls.version, os.path.getsize(vsix)))
 
     @classmethod
     def tearDownClass(cls):

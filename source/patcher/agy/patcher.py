@@ -103,11 +103,13 @@ class MultiGate:
 # x64:
 #   test rax,rax ; je eligible ; cmp byte[rax+8],0 ; jne eligible ; call failure_builder
 # Repeating the non-null test keeps ZF=0, so jne always selects eligible.
-# Сигнатура ограничена 16-байтным ядром проверки: хвост (call + register spills)
+# Сигнатура ограничена ядром проверки: хвост (call + register spills)
 # варьируется между сборками, поэтому в паттерн не включается.
+# В CLI 1.5.30 перед jne появился выравнивающий NOP (0f 1f 40 00).
+# Допускаем только эту конкретную инструкцию; она не меняет флаги test.
 CLI_GATE_X64 = Gate(
-    rb"\x48\x85\xc0\x0f\x84....\x80\x78\x08\x00\x0f\x85....",
-    rb"\x48\x85\xc0\x0f\x84....\x48\x85\xc0\x90\x0f\x85....",
+    rb"\x48\x85\xc0\x0f\x84....\x80\x78\x08\x00(?:\x0f\x1f\x40\x00)?\x0f\x85....",
+    rb"\x48\x85\xc0\x0f\x84....\x48\x85\xc0\x90(?:\x0f\x1f\x40\x00)?\x0f\x85....",
     b"\x48\x85\xc0\x90",
     offset=9,
     desc="eligibility screen off (x64)",

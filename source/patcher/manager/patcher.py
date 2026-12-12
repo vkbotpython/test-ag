@@ -102,6 +102,20 @@ MANAGER_GATE_X64 = Gate(
     desc="hasValidAuth=true (x64)",
 )
 
+# App 2.40.0: аргументы токена переместились за пределы disp8 стека.
+# Сохраняем строгий хвост из двух загрузок и записей полей токена;
+# меняются только смещения стека и перехода, сам фикс остаётся прежним.
+_X64_TOKEN_SETUP_DISP32 = (
+    rb"\x48\x8b\x94\x24....\x48\x89\x50\x60"
+    rb"\x48\x8b\x94\x24....\x48\x89\x50\x68"
+)
+MANAGER_GATE_X64_DISP32 = Gate(
+    rb"\x80\x78\x08\x00\x74." + _X64_TOKEN_SETUP_DISP32,
+    rb"\xc6\x40\x08\x01\x90\x90" + _X64_TOKEN_SETUP_DISP32,
+    b"\xc6\x40\x08\x01\x90\x90",
+    desc="hasValidAuth=true (x64, disp32)",
+)
+
 # arm64: force hasValidAuth and remove the token-attachment branch.
 #   ldrb w3,[x0,#8] ; tbz w3,#0,skip  ->  mov w3,#1 ; strb w3,[x0,#8]
 # The branch displacement spans the low byte, so accept every encoding that keeps
@@ -116,7 +130,22 @@ MANAGER_GATE_ARM64 = Gate(
     desc="hasValidAuth=true (arm64)",
 )
 
-MANAGER_GATE = MultiGate(MANAGER_GATE_X64, MANAGER_GATE_ARM64, desc="hasValidAuth=true")
+# App 2.40.0: результат авторизации теперь в x3, флаг — в w4.
+# Хвост строго задаёт ldp x4,x5,[sp,#imm] ; stp x4,x5,[x3,#0x60].
+_ARM64_TOKEN_SETUP_X3 = rb"\xe4[\x17\x97][\x40-\x7f]\xa9\x64\x14\x06\xa9"
+MANAGER_GATE_ARM64_X3 = Gate(
+    rb"\x64\x20\x40\x39[\x04\x24\x44\x64\x84\xa4\xc4\xe4].[\x00-\x07]\x36"
+    + _ARM64_TOKEN_SETUP_X3,
+    rb"\x24\x00\x80\x52\x64\x20\x00\x39" + _ARM64_TOKEN_SETUP_X3,
+    b"\x24\x00\x80\x52\x64\x20\x00\x39",
+    desc="hasValidAuth=true (arm64, x3/w4)",
+)
+
+MANAGER_GATE = MultiGate(
+    MANAGER_GATE_X64, MANAGER_GATE_X64_DISP32,
+    MANAGER_GATE_ARM64, MANAGER_GATE_ARM64_X3,
+    desc="hasValidAuth=true",
+)
 
 
 from patcher.manager.discovery import find_asar_relative_to_manager, read_package_json_from_asar
