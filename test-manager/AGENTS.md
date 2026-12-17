@@ -1,28 +1,34 @@
-# Инструкция для ИИ-агента: `test-manager` и гейт `language_server`
+# Инструкция для ИИ-агента: `test-manager` и патч `language_server`
 
 ## 1. Что это
 
-`test-manager/` проверяет, что байт-сигнатуры патчера
-`source/patcher/manager/patcher.py` (`MANAGER_GATE`) находятся в свежей сборке
-Antigravity App с https://antigravity.google/download. google перекомпилирует
-проверку `hasValidAuth` — тест ловит момент, когда патч перестал применяться.
+`test-manager/` проверяет, что бинарный патч
+`source/patcher/manager/patcher.py` + `source/patcher/utils/literal.py`
+находится в свежей сборке Antigravity App с https://antigravity.google/download.
+
+Метод перенесён из `ag-unblock-rs`: вместо machine-code гейтов
+`hasValidAuth=true` (x64/ARM64, `MANAGER_GATE_*`) патчер заменяет 10-байтовый
+литерал protobuf `ineligible` → `inexigible`. Размер файла и смещения не
+меняются, патч не зависит от архитектуры. Google может переименовать литерал —
+тест ловит момент, когда патч перестал применяться.
 
 Файлы:
-- `test_manager_release.py` — тест (только stdlib + сам патчер): гейт, патч,
-  детекция, идемпотентность, чтение версии из `app.asar`, синтетические x64/ARM64.
+- `test_manager_release.py` — тест (только stdlib + сам патчер): литерал, патч,
+  детекция, идемпотентность, откат, чтение версии из `app.asar`, синтетика.
 - `__init__.py` — пустой, для `unittest discover`.
 
 ## 2. Как запускать
 
 ```bash
 python test-manager/test_manager_release.py
+python test-manager/test_manager_release.py LiteralPatchTests ArchiveCacheTests
 python -m unittest discover -s test-manager -v
 ```
 
 Переменные окружения:
 - `AG_MANAGER_ARCHIVE` — готовый архив (или прямо `language_server`) на диске.
 - `AG_MANAGER_URL` — прямой URL архива вместо разбора страницы загрузки.
-- `AG_MANAGER_VERSION` — ожидаемая версия (например `2.36.0`).
+- `AG_MANAGER_VERSION` — ожидаемая версия ( например `2.40.0`).
 - `AG_MANAGER_PLATFORM` — платформа со страницы загрузки (по умолчанию `linux-x64`).
 - `AG_MANAGER_CACHE` — каталог кэша архивов (без него каждый прогон качает ~214 МБ).
 
@@ -34,33 +40,37 @@ tar.gz (linux). Для macOS/Windows передайте готовый бина�
 `AG_MANAGER_ARCHIVE`. Скачанные файлы **не коммитить**; патч применяется к
 временным копиям, оригиналы не трогаются.
 
-## 3. Как устроен гейт
+## 3. Как устроен патч
 
-- `MANAGER_GATE_X64` — `cmp byte[rax+8],0 ; je short ; ...` →
-  `mov byte[rax+8],1 ; nop ; nop` (фикс `c6 40 08 01 90 90`, 6 байт).
-- `MANAGER_GATE_X64_DISP32` — App 2.40.0+: тот же фикс со строгим хвостом
-  `mov rdx,[rsp+disp32]; mov [rax+0x60],rdx; mov rdx,[rsp+disp32]; mov [rax+0x68],rdx`.
-  Старый вариант с коротким смещением стека сохраняется.
-- `MANAGER_GATE_ARM64` — `ldrb w3,[x0,#8] ; tbz w3,#0 ; ...` →
-  `mov w3,#1 ; strb w3,[x0,#8]` (фикс `23 00 80 52 03 20 00 39`, 8 байт).
-- `MANAGER_GATE_ARM64_X3` — App 2.40.0+: `ldrb w4,[x3,#8]; tbz w4,#0`
-  с хвостом `ldp x4,x5,[sp,#imm]; stp x4,x5,[x3,#0x60]` →
-  `mov w4,#1; strb w4,[x3,#8]` (фикс `24 00 80 52 64 20 00 39`).
-- `MultiGate` выбирает суб-гейт по архитектуре: x64 и ARM64-паттерны не
-  пересекаются. `Gate.find()` требует **уникальности** сигнатуры и проверяет
-  `patched`-вариант первым (идемпотентность).
-- Wildcard (`74.`, `....`) допускается только на branch displacement и
-  вариативных регистрах; голова/хвост сигнатуры — строгие. Fix обязан быть
-  не длиннее совпавших байт: размер бинаря не меняется.
+- `literal.OLD = b"ineligible"`, `literal.NEW = b"inexigible"` — оба по 10 байт.
+- `count_subslice` / `offsets_of` — поиск всех вхождений; `replace_subslice` —
+  замена всех вхождений (работает и в обратную сторону для отката).
+- `status_of_data(data)` / `get_status(path)`: `patched` (только NEW),
+  `unpatched` (есть OLD), `unknown` (нет ни одного литерала — патч отказывается).
+- `LiteralGate` совместим с `apply_patches_to_data()` из `utils/atomic.py`.
+- Проверка версии Antigravity (`check_antigravity_version`) осталась: версия
+  читается из `package.json` внутри `app.asar`, минимум — `MIN_ANTIGRAVITY_VERSION`.
+- Бэкап `<path>.agybak` создаётся только из чистого файла; откат без бэкапа —
+  побайтовая замена `NEW → OLD` через атомарную запись.
 
 ## 4. Тест упал — что делать
 
-1. `signature not found` — распакуйте свежий `language_server`, найдите строку
-   `hasValidAuth` / проверку авторизации и снимите raw-байты ветвления.
-2. Соберите строгую сигнатуру (см. раздел 3), проверьте **ровно одно**
-   вхождение в каждом бинаре своей архитектуры, 0 в пропатченной форме,
-   отсутствие совпадений в чужой архитектуре.
-3. Добавьте/обновите `Gate` в `MANAGER_GATE`, не теряя старые варианты;
-   прогоните тест по свежему бинарю и синтетическим гейтам.
+1. `ineligible literal not found` / `status == unknown` — распакуйте свежий
+   `language_server`, найдите строку `ineligible` и посмотрите новый токен.
+2. Если литерал изменился, обновите `OLD`/`NEW` в `source/patcher/utils/literal.py`,
+   сохранив backward-совместимость со старыми сборками.
+3. Прогоните тест по свежему бинарю и синтетическим литералам.
 4. Обновите упоминание версии в `README.md`. Комментарии в коде — на русском
    (конвенция репозитория).
+
+## 5. Другие гейты репозитория
+
+| Папка | Что проверяет | Патчер |
+|---|---|---|
+| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `source/patcher/agy/patcher.py` |
+| `test-vscode` | `extension.js` расширения VS Code | `source/patcher/vscode/patcher.py` |
+| `test-ide` | `main.js` Antigravity IDE (Standalone) | `source/patcher/ide/patcher.py` |
+| `test-manager` | `language_server` Antigravity App | `source/patcher/manager/patcher.py` |
+
+Все тесты — только stdlib (плюс сам патчер), скачанные архивы в git не коммитятся.
+Новые папки тестов должны содержать `AGENTS.md`, `__init__.py` и тест-скрипт.

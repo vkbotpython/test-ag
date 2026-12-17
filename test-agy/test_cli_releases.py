@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Совместимость agy-гейтов патчера с официальными билдами Antigravity CLI.
+"""Совместимость бинарного патча `ineligible` -> `inexigible` с официальными
+билдами Antigravity CLI.
 
 Скачивает ВСЕ архивы последнего релиза
 https://github.com/google-antigravity/antigravity-cli/releases
 (или тега из AGY_RELEASE_TAG), распаковывает CLI-бинари (antigravity[.exe])
 и проверяет:
-  1. сигнатуры патчера находятся (статус не "unknown");
-  2. свежий официальный бинарь имеет статус "unpatched";
-  3. полный цикл patch -> "patched" -> restore -> "unpatched" на временной
-     копии (скачанные оригиналы не модифицируются).
+  1. свежий официальный бинарь содержит литерал `ineligible` (unpatched);
+  2. патч меняет все вхождения, не меняя размер файла;
+  3. полный цикл patch -> patched -> revert -> unpatched на временной копии
+     (скачанные оригиналы не модифицируются).
+
+Метод перенесён из ag-unblock-rs: архитектурные machine-code гейты больше
+не используются, патч — замена 10-байтового литерала в protobuf-строке.
 
 Только стандартная библиотека Python.
 
@@ -17,7 +21,7 @@ https://github.com/google-antigravity/antigravity-cli/releases
     python -m unittest discover -s test-agy -v
 
 Переменные окружения:
-    AGY_RELEASE_TAG - проверить конкретный тег вместо latest (например 1.2.7)
+    AGY_RELEASE_TAG - проверить конкретный тег вместо latest (например 1.6.0)
     AGY_TEST_CACHE  - каталог для кэширования скачанных архивов между запусками
     GITHUB_TOKEN    - токен для повышения лимита GitHub API (при rate limit)
 """
@@ -44,6 +48,7 @@ ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".zip")
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "source"))
 
+from patcher.utils import literal as lit  # noqa: E402
 from patcher.agy import patcher as agy  # noqa: E402
 from patcher.utils.atomic import apply_patches_to_data  # noqa: E402
 
@@ -124,28 +129,44 @@ def _find_agy_binaries(root):
     return sorted(found)
 
 
-class CliGateRegressionTests(unittest.TestCase):
-    def test_x64_alignment_nop_and_legacy_layout(self):
-        """NOP из 1.5.30 сохраняется, старый формат тоже поддерживается."""
-        for padding in (b"", bytes.fromhex("0f1f4000")):
-            with self.subTest(padding=padding.hex()):
-                original = (bytes.fromhex("4885c00f84bb01000080780800")
-                            + padding + bytes.fromhex("0f85ad010000"))
-                state, offsets, gate = agy.CLI_GATE_X64.resolve(original)
-                self.assertEqual(state, "unpatched")
-                self.assertEqual(offsets, [9])
-                patched = apply_patches_to_data(bytearray(original), [(9, gate)])
-                self.assertEqual(patched[:9], original[:9])
-                self.assertEqual(patched[13:], original[13:])
-                self.assertEqual(patched[9:13], bytes.fromhex("4885c090"))
-                self.assertEqual(gate.find(patched), ("patched", [9]))
-                self.assertIsNone(gate.sig.search(patched))
+class LiteralPatchTests(unittest.TestCase):
+    """Логика патча проверяется в памяти (без сети)."""
 
-    def test_x64_rejects_flag_changing_padding(self):
-        """Произвольные инструкции вместо NOP не должны совпадать."""
-        sample = bytes.fromhex("4885c00f84bb010000807808004883c0010f85ad010000")
-        with self.assertRaises(LookupError):
-            agy.CLI_GATE_X64.find(sample)
+    def test_count_offsets_and_replace(self):
+        original = b"foo ineligible bar ineligibleTiers baz"
+        self.assertEqual(lit.count_subslice(original, lit.OLD), 2)
+        self.assertEqual(lit.count_subslice(original, lit.NEW), 0)
+        self.assertEqual(lit.offsets_of(original), [4, 19])
+
+        data = bytearray(original)
+        n = lit.replace_subslice(data)
+        self.assertEqual(n, 2)
+        self.assertEqual(bytes(data), b"foo inexigible bar inexigibleTiers baz")
+        self.assertEqual(len(data), len(original))
+        self.assertEqual(lit.count_subslice(data, lit.OLD), 0)
+
+    def test_revert_is_byte_exact(self):
+        original = b"ineligible" * 3
+        patched = bytearray(original)
+        lit.replace_subslice(patched)
+        lit.replace_subslice(patched, lit.NEW, lit.OLD)
+        self.assertEqual(bytes(patched), original)
+
+    def test_status_detection(self):
+        self.assertEqual(lit.status_of_data(b"ineligible"), "unpatched")
+        self.assertEqual(lit.status_of_data(b"inexigible"), "patched")
+        self.assertEqual(lit.status_of_data(b"nothing here"), "unknown")
+        # Частично пропатченный файл считается unpatched — оставшиеся OLD патчим.
+        self.assertEqual(lit.status_of_data(b"ineligibleinexigible"), "unpatched")
+
+    def test_gate_validated_write(self):
+        original = bytearray(b"xxxineligibleyyy")
+        out = apply_patches_to_data(bytearray(original), [(3, lit.GATE)])
+        self.assertEqual(bytes(out), b"xxxinexigibleyyy")
+        self.assertEqual(len(out), len(original))
+        # Валидация отбрасывает неверное смещение.
+        with self.assertRaises(ValueError):
+            apply_patches_to_data(bytearray(original), [(5, lit.GATE)])
 
 
 class CliReleaseCompatibilityTests(unittest.TestCase):
@@ -229,21 +250,22 @@ class CliReleaseCompatibilityTests(unittest.TestCase):
         self.assertEqual(self.problems, [],
                          "archives without CLI binary: %s" % self.problems)
 
-    def test_signatures_known_and_unpatched(self):
-        """Каждый официальный бинарь детектится гейтами как unpatched."""
+    def test_literal_found_and_unpatched(self):
+        """Каждый официальный бинарь содержит `ineligible` и не пропатчен."""
         for asset, path in self.cases:
             with self.subTest(asset=asset):
-                status, _gate = agy.get_status(path)
-                self.assertNotEqual(
-                    status, "unknown",
-                    "gate signature not found in %s (release %s unsupported?) - %s"
-                    % (asset, self.tag, RELEASES_PAGE))
-                self.assertEqual(
-                    status, "unpatched",
-                    "expected fresh 'unpatched' binary in %s, got %r" % (asset, status))
+                self.assertEqual(agy.get_status(path)[0], "unpatched",
+                                 "fresh %s not detected as unpatched" % asset)
+                with open(path, "rb") as f:
+                    data = f.read()
+                self.assertGreaterEqual(lit.count_subslice(data, lit.OLD), 1,
+                                        "ineligible literal not found in %s (release %s unsupported?)"
+                                        % (asset, self.tag))
+                self.assertEqual(lit.count_subslice(data, lit.NEW), 0,
+                                 "fresh %s already contains ineligible->inexigible patch" % asset)
 
     def test_patch_roundtrip_on_copies(self):
-        """Patch -> patched -> restore -> unpatched на временных копиях."""
+        """Patch -> patched -> revert -> unpatched на временных копиях."""
         for asset, path in self.cases:
             with self.subTest(asset=asset):
                 with open(path, "rb") as f:
@@ -255,40 +277,27 @@ class CliReleaseCompatibilityTests(unittest.TestCase):
                     with open(copy_path, "wb") as f:
                         f.write(original)
 
-                    # Применяем все гейты так же, как do_patch_agy.
-                    patches = []
-                    data = bytearray(original)
-                    for gate_obj, label in agy.ALL_GATES:
-                        matches = gate_obj.resolve_all(data)
-                        self.assertTrue(
-                            matches, "%s: no gate matched fresh %s" % (asset, asset))
-                        for kind, offsets, gate in matches:
-                            with self.subTest(asset=asset, gate=gate.desc):
-                                self.assertEqual(
-                                    kind, "unpatched",
-                                    "%s: gate %r already patched in fresh %s"
-                                    % (asset, gate.desc, asset))
-                            for off in offsets:
-                                patches.append((off, gate))
-                    self.assertTrue(patches, "no patches collected for %s" % asset)
+                    offsets = lit.offsets_of(original)
+                    self.assertTrue(offsets, "no literals collected for %s" % asset)
 
-                    patched = apply_patches_to_data(bytearray(original), patches)
+                    patched = apply_patches_to_data(
+                        bytearray(original), [(off, lit.GATE) for off in offsets]
+                    )
                     self.assertEqual(len(patched), len(original),
                                      "patch changed file size for %s" % asset)
                     with open(copy_path, "wb") as f:
                         f.write(patched)
-                    self.assertEqual(
-                        agy.get_status(copy_path)[0], "patched",
-                        "patched binary not detected for %s" % asset)
+                    self.assertEqual(agy.get_status(copy_path)[0], "patched",
+                                     "patched binary not detected for %s" % asset)
 
-                    # Откат побайтово в оригинал.
+                    # Откат побайтово в оригинал (без бэкапа).
+                    lit.replace_subslice(patched, lit.NEW, lit.OLD)
                     with open(copy_path, "wb") as f:
-                        f.write(original)
+                        f.write(patched)
                     with open(copy_path, "rb") as f:
                         self.assertEqual(f.read(), original)
-                    self.assertEqual(
-                        agy.get_status(copy_path)[0], "unpatched",
-                        "restored binary not detected as unpatched for %s" % asset)
+                    self.assertEqual(agy.get_status(copy_path)[0], "unpatched",
+                                     "restored binary not detected as unpatched for %s" % asset)
                 finally:
                     if os.path.exists(copy_path):
                         os.unlink(copy_path)

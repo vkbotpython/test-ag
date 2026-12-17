@@ -3,6 +3,8 @@ import sys
 import re
 import time
 import shutil
+import tempfile
+import subprocess
 
 from patcher.constants import (
     MIN_AG_VERSION,
@@ -34,7 +36,20 @@ from patcher.ide.discovery import (
     VersionStatus,
 )
 
-IDE_RE = re.compile(r"(resetIsTierGCPTos\(\),)this\.[A-Za-z_$0-9]+\.isGoogleInternal")
+# Минималистичный патч условия isGoogleInternal в обработчике входа IDE.
+# Перенесено из ag-unblock-rs: оригинальное выражение сохраняется внутри
+# комментария, поэтому патч обратим на месте даже без бэкапа.
+IDE_RE = re.compile(
+    r"(\.resetIsTierGCPTos\(\),)(this\.[A-Za-z_$0-9]+\.isGoogleInternal)\)"
+)
+IDE_REVERT_RE = re.compile(
+    r"(\.resetIsTierGCPTos\(\),)true/\*ag-unblock:"
+    r"(this\.[A-Za-z_$0-9]+\.isGoogleInternal)\*/\)"
+)
+JS_PATCH_PREFIX = ".resetIsTierGCPTos(),true/*ag-unblock:"
+JS_PATCH_LEGACY = ".resetIsTierGCPTos(),true/*ag-unblock*/)"
+# Старый формат патча (до ag-unblock-rs) — распознаём для совместимости с
+# уже пропатченными установками; откат таких файлов идёт через .bak.
 IDE_DONE = "resetIsTierGCPTos(),true"
 
 
@@ -59,16 +74,27 @@ def _ide_cache_dirs():
     return dirs
 
 
+def _js_patched(content):
+    return JS_PATCH_PREFIX in content or JS_PATCH_LEGACY in content
+
+
 def apply_patches(content, ag_version=None):
-    """Применяет патч isGoogleInternal для IDE из manager.py."""
+    """Применяет патч isGoogleInternal для IDE.
+
+    Оригинальное выражение сохраняется в комментарии ag-unblock, чтобы
+    откат работал без бэкапа и не требовал знания имени переменной.
+    """
     results = []
     already = is_already_patched(content)
-    matches = [m.group(0) for m in IDE_RE.finditer(content)]
-    new_content = IDE_RE.sub(r"\1true", content)
-    applied = new_content != content
+
+    def repl(m):
+        return m.group(1) + "true/*ag-unblock:" + m.group(2) + "*/)"
+
+    new_content, n = IDE_RE.subn(repl, content)
+    applied = n > 0
 
     if applied:
-        detail = f"replaced {len(matches)} occurrences"
+        detail = f"replaced {n} occurrences"
     elif already:
         detail = "already patched"
     else:
@@ -83,7 +109,49 @@ def apply_patches(content, ag_version=None):
 
 
 def is_already_patched(content):
-    return IDE_DONE in content and not IDE_RE.search(content)
+    if IDE_RE.search(content):
+        return False
+    return _js_patched(content) or IDE_DONE in content
+
+
+def revert_in_place(content):
+    """Откат патча ag-unblock на месте: возвращает (content, count)."""
+    def repl(m):
+        return m.group(1) + m.group(2) + ")"
+    return IDE_REVERT_RE.subn(repl, content)
+
+
+def _syntax_ok(content):
+    """node --check для пропатченного JS.
+
+    None — node недоступен (проверка пропускается) либо ошибка запуска.
+    False — синтаксис сломан, запись должна быть отменена.
+    """
+    node = shutil.which("node")
+    if not node:
+        return None
+    # Не доверяем node из текущей директории (может быть подменён).
+    try:
+        if (os.path.normcase(os.path.dirname(os.path.abspath(node))) ==
+                os.path.normcase(os.path.abspath(os.getcwd()))):
+            return None
+    except Exception:
+        pass
+    fd, path = tempfile.mkstemp(prefix="main-check-", suffix=".js")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(content)
+        res = subprocess.run(
+            [node, "--check", path], capture_output=True, timeout=60
+        )
+        return res.returncode == 0
+    except Exception:
+        return None
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
 
 
 def warn_about_unsafe_backup(main_js_path, installed_version_str=None, current_content=None):
@@ -228,6 +296,15 @@ def do_patch(main_js_path, show_search_line=False):
         handle_patch_failure()
         return
 
+    # Проверка синтаксиса перед записью (как в ag-unblock-rs).
+    syntax_ok = _syntax_ok(new_content)
+    if syntax_ok is False:
+        err("node --check failed — refusing to write a broken main.js.")
+        handle_patch_failure()
+        return
+    if syntax_ok is None:
+        hint("node is not available — syntax check skipped.")
+
     write_success = False
     for attempt in range(2):
         try:
@@ -298,44 +375,57 @@ def do_restore(main_js_path, show_search_line=False):
     try:
         with open(main_js_path, "r", encoding="utf-8") as f:
             current_content = f.read()
-    except Exception:
-        pass
+    except Exception as e:
+        err(f"Read error: {e}")
+        return
 
-    backup_ok, backup_has_warnings = warn_about_unsafe_backup(
-        main_js_path, current_content=current_content
-    )
-    if not backup_ok:
+    if not is_already_patched(current_content):
+        # Защита от даунгрейда: файл уже чистый (например, после обновления IDE).
+        hint("main.js is already clean — revert not needed (downgrade protection).")
         return
 
     backup_path = main_js_path + ".bak"
 
     if not os.path.exists(backup_path):
-        err(f"Backup file not found: {backup_path}")
-        return
-    try:
-        with open(backup_path, "r", encoding="utf-8") as f:
-            data = f.read()
-    except Exception as e:
-        err(f"Could not read backup: {e}")
-        return
-
-    backup_size = file_size(backup_path)
-    if backup_size <= 2048:
-        err("Backup looks too small — may be corrupted!")
-        if not confirmed("Restore anyway?"):
-            hint("Restore cancelled.")
+        # Патч ag-unblock сохраняет исходное выражение в комментарии —
+        # откат на месте возможен даже без бэкапа.
+        data, n = revert_in_place(current_content)
+        if not n:
+            err(f"Backup file not found and in-place revert not possible: {backup_path}")
+            hint("Legacy patch format — only the original .bak can restore this file.")
+            return
+        source = f"in-place ({n} occurrence(s))"
+    else:
+        backup_ok, backup_has_warnings = warn_about_unsafe_backup(
+            main_js_path, current_content=current_content
+        )
+        if not backup_ok:
+            return
+        try:
+            with open(backup_path, "r", encoding="utf-8") as f:
+                data = f.read()
+        except Exception as e:
+            err(f"Could not read backup: {e}")
             return
 
-    if is_already_patched(data):
-        warn("Backup itself appears to be patched!")
-        if not confirmed("Restore this patched backup?"):
+        backup_size = file_size(backup_path)
+        if backup_size <= 2048:
+            err("Backup looks too small — may be corrupted!")
+            if not confirmed("Restore anyway?"):
+                hint("Restore cancelled.")
+                return
+
+        if is_already_patched(data):
+            warn("Backup itself appears to be patched!")
+            if not confirmed("Restore this patched backup?"):
+                hint("Restore cancelled.")
+                return
+
+        restore_question = "Restore this backup anyway?" if backup_has_warnings else "Restore backup?"
+        if not confirmed(restore_question):
             hint("Restore cancelled.")
             return
-
-    restore_question = "Restore this backup anyway?" if backup_has_warnings else "Restore backup?"
-    if not confirmed(restore_question):
-        hint("Restore cancelled.")
-        return
+        source = "backup"
 
     hash_before = file_hash(main_js_path)
 
@@ -380,10 +470,18 @@ def do_restore(main_js_path, show_search_line=False):
                     pass
             return
 
+    # Очистка V8-кэша после отката (как в ag-unblock-rs).
+    for c in _ide_cache_dirs():
+        try:
+            if os.path.isdir(c):
+                shutil.rmtree(c, ignore_errors=True)
+        except Exception:
+            pass
+
     hash_after = file_hash(main_js_path)
     resign_macos_bundle(main_js_path)
 
-    panel_rows = [("Target", os.path.basename(main_js_path))]
+    panel_rows = [("Target", os.path.basename(main_js_path)), ("Source", source)]
     if hash_before and hash_after and hash_before != hash_after:
         panel_rows.append(("Before", f"{hash_before[:8]}...{hash_before[56:]}"))
         panel_rows.append(("After", f"{hash_after[:8]}...{hash_after[56:]}"))

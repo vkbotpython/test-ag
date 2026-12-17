@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Совместимость байт-гейта Manager (`language_server`) с последним релизом App.
+"""Совместимость бинарного патча `ineligible` -> `inexigible` с последним
+релизом Antigravity App (`language_server`).
 
 Скачивает архив Antigravity App с https://antigravity.google/download
 (или берёт его из кэша / локального файла), находит `language_server`, и проверяет:
-  1. гейт `hasValidAuth=true` находится в свежем бинарнике (x64 или ARM64);
-  2. патч применяется без изменения размера файла и детектируется как `patched`;
+  1. свежий бинарник содержит литерал `ineligible` (unpatched);
+  2. патч применяется без изменения размера файла и детектируется как patched;
   3. повторное применение ничего не меняет (идемпотентность);
-  4. version из `app.asar` читается discovery-модулем;
-  5. оба гейта работают на синтетических x64/ARM64 фрагментах (без сети).
+  4. версия из `app.asar` читается discovery-модулем;
+  5. логика патча работает на синтетических байтах (без сети).
+
+Метод перенесён из ag-unblock-rs: архитектурные machine-code гейты
+hasValidAuth=true (x64/ARM64) больше не используются — патч заменяет
+10-байтовый литерал в protobuf-строке и работает на любой архитектуре.
 
 Только стандартная библиотека Python (плюс сам патчер из source/).
 
@@ -18,7 +23,7 @@
 Переменные окружения:
     AG_MANAGER_ARCHIVE  - готовый архив/бинарь на диске (без скачивания)
     AG_MANAGER_URL      - прямой URL архива вместо страницы загрузки
-    AG_MANAGER_VERSION  - ожидаемая версия (например 2.36.0)
+    AG_MANAGER_VERSION  - ожидаемая версия (например 2.40.0)
     AG_MANAGER_PLATFORM - платформа со страницы загрузки (по умолчанию linux-x64)
     AG_MANAGER_CACHE    - каталог кэша архивов между запусками
 """
@@ -38,6 +43,7 @@ USER_AGENT = "open-antigravity-patcher-compat-test"
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "source"))
 
+from patcher.utils import literal as lit  # noqa: E402
 from patcher.manager import patcher as mp  # noqa: E402
 from patcher.manager import discovery as mdisc  # noqa: E402
 from patcher.utils.atomic import apply_patches_to_data  # noqa: E402
@@ -79,7 +85,6 @@ def _cache_path(workdir, url):
     name = urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/")[-1] or "app.archive"
     m = re.search(r"/antigravity-hub/([^/]+)/", url)
     token = m.group(1) if m else hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
-    # Имя архива совпадает у x64 и ARM64 — различаем полные URL.
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
     return os.path.join(workdir, "%s-%s-%s" % (token.replace("/", "_"), url_hash, name))
 
@@ -129,6 +134,56 @@ def _write_temp(workdir, prefix, data):
     with os.fdopen(fd, "wb") as f:
         f.write(data)
     return path
+
+
+class LiteralPatchTests(unittest.TestCase):
+    """Логика патча проверяется в памяти (без сети)."""
+
+    def test_count_offsets_and_replace(self):
+        original = b"xxineligibleyyineligiblezz"
+        self.assertEqual(lit.count_subslice(original, lit.OLD), 2)
+        self.assertEqual(lit.offsets_of(original), [2, 14])
+        data = bytearray(original)
+        self.assertEqual(lit.replace_subslice(data), 2)
+        self.assertEqual(bytes(data), b"xxinexigibleyyinexigiblezz")
+        self.assertEqual(len(data), len(original))
+
+    def test_status_detection(self):
+        self.assertEqual(lit.status_of_data(b"ineligible"), "unpatched")
+        self.assertEqual(lit.status_of_data(b"inexigible"), "patched")
+        self.assertEqual(lit.status_of_data(b"no literal"), "unknown")
+        self.assertEqual(lit.status_of_data(b"ineligibleinexigible"), "unpatched")
+
+    def test_revert_is_byte_exact(self):
+        original = b"prefix ineligible suffix"
+        patched = bytearray(original)
+        lit.replace_subslice(patched)
+        lit.replace_subslice(patched, lit.NEW, lit.OLD)
+        self.assertEqual(bytes(patched), original)
+
+    def test_gate_validated_write(self):
+        original = bytearray(b"..ineligible..")
+        out = apply_patches_to_data(bytearray(original), [(2, lit.GATE)])
+        self.assertEqual(bytes(out), b"..inexigible..")
+        self.assertEqual(len(out), len(original))
+        with self.assertRaises(ValueError):
+            apply_patches_to_data(bytearray(original), [(4, lit.GATE)])
+
+    def test_architecture_independence(self):
+        """Один и тот же литерал патчится в любом байтовом окружении."""
+        for blob in (b"\x48\x85\xc0" + lit.OLD + b"\x90",
+                     b"\x03\x20\x40\x39" + lit.OLD + b"\x1f\x20\x03\xd6"):
+            fd, path = tempfile.mkstemp(prefix="lit-")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(blob)
+                self.assertEqual(mp.get_status(path)[0], "unpatched")
+            finally:
+                os.unlink(path)
+            data = bytearray(blob)
+            lit.replace_subslice(data)
+            self.assertEqual(lit.status_of_data(data), "patched")
+            self.assertEqual(len(data), len(blob))
 
 
 class ManagerReleaseTests(unittest.TestCase):
@@ -187,17 +242,20 @@ class ManagerReleaseTests(unittest.TestCase):
                     pass
         super().tearDownClass()
 
-    def test_gate_detected_in_fresh_binary(self):
+    def test_literal_detected_in_fresh_binary(self):
         status, gate = mp.get_status(self.bin_path)
         self.assertEqual(status, "unpatched",
                          "fresh language_server is not recognized as unpatched")
-        self.assertIsNotNone(gate, "no concrete gate returned")
-        self.assertIn("hasValidAuth", gate.desc)
+        self.assertIsNotNone(gate, "no gate returned")
+        self.assertGreaterEqual(lit.count_subslice(self.original, lit.OLD), 1,
+                                "ineligible literal not found in fresh language_server")
 
     def test_patch_detected_and_idempotent(self):
-        state, off, gate = mp.MANAGER_GATE.resolve(bytes(self.original))
-        self.assertEqual(state, "unpatched")
-        data = apply_patches_to_data(bytearray(self.original), [(off, gate)])
+        offsets = lit.offsets_of(self.original)
+        self.assertTrue(offsets, "no literals found in fresh language_server")
+        data = apply_patches_to_data(
+            bytearray(self.original), [(off, lit.GATE) for off in offsets]
+        )
         self.assertEqual(len(data), len(self.original), "patch changed file size")
 
         patched_path = _write_temp(self.workdir, "language_server-patched-", bytes(data))
@@ -205,25 +263,22 @@ class ManagerReleaseTests(unittest.TestCase):
         self.assertEqual(mp.get_status(patched_path)[0], "patched",
                          "patched language_server not detected")
 
-        again = apply_patches_to_data(bytearray(data), [(off, gate)])
+        # Повторное применение: в пропатченном файле не осталось OLD-литералов,
+        # поэтому список смещений пуст и данные не меняются.
+        again_offsets = lit.offsets_of(data)
+        self.assertEqual(again_offsets, [], "unpatched literals survived")
+        again = apply_patches_to_data(
+            bytearray(data), [(off, lit.GATE) for off in again_offsets]
+        )
         self.assertEqual(bytes(again), bytes(data), "patch is not idempotent")
         self.assertNotEqual(bytes(data), self.original, "patch produced no changes")
 
-    def test_gate_fix_within_signature(self):
-        """Fix не должен перезаписывать байты за пределами найденной сигнатуры."""
-        matched = []
-        for sub in mp.MANAGER_GATE.gates:
-            matches = list(sub.sig.finditer(self.original))
-            if not matches:
-                continue
-            matched.append(sub.desc)
-            self.assertEqual(len(matches), 1, "%s: signature is not unique" % sub.desc)
-            match = matches[0]
-            self.assertLessEqual(sub.offset + len(sub.fix), match.end() - match.start(),
-                                 "%s: fix is longer than signature" % sub.desc)
-            self.assertIsNone(sub.patched.search(self.original),
-                              "patched signature already present in fresh binary")
-        self.assertEqual(len(matched), 1, "expected exactly one gate, got %s" % matched)
+    def test_revert_is_byte_exact(self):
+        offsets = lit.offsets_of(self.original)
+        data = bytearray(self.original)
+        apply_patches_to_data(data, [(off, lit.GATE) for off in offsets])
+        lit.replace_subslice(data, lit.NEW, lit.OLD)
+        self.assertEqual(bytes(data), self.original)
 
     def test_asar_version_and_discovery(self):
         if not self.asar_data:
@@ -248,57 +303,6 @@ class ManagerReleaseTests(unittest.TestCase):
                 os.path.join(root, "resources", "app.asar"))
         finally:
             shutil.rmtree(root, ignore_errors=True)
-
-    def test_synthetic_gates(self):
-        """Оба гейта (x64 и ARM64) проверяются на синтетических байтах (без сети)."""
-        cases = {
-            "x64": bytes.fromhex("807808007405488b44240848894460"),
-            "x64-disp32": bytes.fromhex(
-                "807808007447488b94249000000048895060"
-                "488b94249800000048895068"),
-            "arm64": bytes.fromhex("032040390300003600000000031006a9"),
-            "arm64-x3-w4": bytes.fromhex("64204039a4010036e4174aa9641406a9"),
-        }
-        for arch, sig in cases.items():
-            with self.subTest(arch=arch):
-                path = _write_temp(self.workdir, "synthetic-" + arch + "-",
-                                   b"\x90" * 64 + sig + b"\x90" * 64)
-                self.extra_files.append(path)
-                status, gate = mp.get_status(path)
-                self.assertEqual(status, "unpatched", "%s gate not found" % arch)
-                with open(path, "rb") as f:
-                    data = bytearray(f.read())
-                out = apply_patches_to_data(data, [(64, gate)])
-                patched_path = _write_temp(self.workdir, "synthetic-patched-", bytes(out))
-                self.extra_files.append(patched_path)
-                self.assertEqual(mp.get_status(patched_path)[0], "patched")
-                self.assertEqual(len(out), len(data))
-
-
-class ManagerGateRegressionTests(unittest.TestCase):
-    def test_arm64_rejects_different_bit_or_token_register(self):
-        """Похожий код с другим битом проверки или регистром токена не патчится."""
-        samples = (
-            bytes.fromhex("64204039a4010836e4174aa9641406a9"),  # tbz w4,#1
-            bytes.fromhex("64204039a4010036e4174aa9651406a9"),  # stp x5,x5
-        )
-        for sample in samples:
-            with self.subTest(sample=sample.hex()):
-                with self.assertRaises(LookupError):
-                    mp.MANAGER_GATE_ARM64_X3.find(sample)
-
-    def test_new_gates_reject_duplicate_sites(self):
-        """Неоднозначные сигнатуры новых вариантов должны приводить к отказу."""
-        cases = (
-            (mp.MANAGER_GATE_X64_DISP32, bytes.fromhex(
-                "807808007447488b94249000000048895060"
-                "488b94249800000048895068")),
-            (mp.MANAGER_GATE_ARM64_X3, bytes.fromhex("64204039a4010036e4174aa9641406a9")),
-        )
-        for gate, sample in cases:
-            with self.subTest(gate=gate.desc):
-                with self.assertRaisesRegex(LookupError, "not unique"):
-                    gate.find(sample + b"\x00" * 16 + sample)
 
 
 class ArchiveCacheTests(unittest.TestCase):

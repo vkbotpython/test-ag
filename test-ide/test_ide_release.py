@@ -4,9 +4,14 @@
 Скачивает архив с https://antigravity.google/download (или берёт его из кэша /
 из локального файла), находит `main.js`, и проверяет:
   1. сигнатура `isGoogleInternal` находится в свежей сборке;
-  2. патч применяется, детектируется как `is_already_patched()`;
+  2. патч применяется (оригинал сохраняется в комментарии ag-unblock) и
+     детектируется как `is_already_patched()`;
   3. повторное применение ничего не меняет (идемпотентность);
-  4. если доступен node — пропатченный JS синтаксически корректен.
+  4. откат на месте без бэкапа возвращает исходное содержимое;
+  5. если доступен node — пропатченный JS синтаксически корректен.
+
+Формат патча перенесён из ag-unblock-rs: `resetIsTierGCPTos(),true/*ag-unblock:
+<оригинальное выражение>*/)` вместо простого `resetIsTierGCPTos(),true`.
 
 Только стандартная библиотека Python (плюс сам патчер из source/).
 
@@ -17,7 +22,7 @@
 Переменные окружения:
     AG_IDE_ARCHIVE  - готовый архив/файл main.js на диске (без скачивания)
     AG_IDE_URL      - прямой URL архива вместо страницы загрузки
-    AG_IDE_VERSION  - ожидаемая версия (например 2.8.0)
+    AG_IDE_VERSION  - ожидаемая версия (например 2.10.0)
     AG_IDE_PLATFORM - платформа со страницы загрузки (по умолчанию linux-x64)
     AG_IDE_CACHE    - каталог кэша архивов между запусками
 """
@@ -77,7 +82,6 @@ def _cache_path(workdir, url):
     name = urllib.parse.unquote(urllib.parse.urlsplit(url).path).split("/")[-1] or "ide.archive"
     m = re.search(r"/stable/([^/]+)/", url)
     token = m.group(1) if m else hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
-    # Имя архива совпадает у x64 и ARM64 — различаем полные URL.
     url_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:12]
     return os.path.join(workdir, "%s-%s-%s" % (token.replace("/", "_"), url_hash, name))
 
@@ -182,12 +186,18 @@ class IdeReleaseTests(unittest.TestCase):
         self.assertTrue(results[0]["Applied"], "patch was not applied: %s" % results)
         self.assertNotEqual(patched, self.original, "patch produced no changes")
         self.assertEqual(len(ip.IDE_RE.findall(patched)), 0, "unpatched gate survived")
-        self.assertIn(ip.IDE_DONE, patched)
+        self.assertIn(ip.JS_PATCH_PREFIX, patched)
         self.assertTrue(ip.is_already_patched(patched), "patched main.js not detected")
 
         again, again_results = ip.apply_patches(patched)
         self.assertEqual(again, patched, "patch is not idempotent")
         self.assertTrue(again_results[0]["Applied"])
+
+        # Откат на месте без бэкапа должен вернуть исходный файл байт-в-байт.
+        expected = len(ip.IDE_RE.findall(self.original))
+        reverted, n = ip.revert_in_place(patched)
+        self.assertEqual(n, expected, "revert did not restore all gates")
+        self.assertEqual(reverted, self.original, "in-place revert is not byte-exact")
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_patched_js_syntax(self):
@@ -218,14 +228,32 @@ class IdeReleaseTests(unittest.TestCase):
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
+
+class IdeSyntheticTests(unittest.TestCase):
+    """Логика патча проверяется на минимальном фрагменте (без сети)."""
+
     def test_synthetic_gate(self):
-        """Логика патча проверяется также на минимальном фрагменте (без сети)."""
-        sample = "let ok; ok = resetIsTierGCPTos(),this.Abc123.isGoogleInternal===false;"
+        sample = ('class X{async confirmUserForService(t){if('
+                  'this._authActor.send({type:"SIGN_IN"}),'
+                  'this._cloudCodeMainService.resetIsTierGCPTos(),'
+                  'this._productService.isGoogleInternal){'
+                  'try{await this._cloudCodeMainService.loadCodeAssist(t)}'
+                  'catch(e){}}}}')
         self.assertEqual(len(ip.IDE_RE.findall(sample)), 1)
         patched, results = ip.apply_patches(sample)
         self.assertTrue(results[0]["Applied"])
-        self.assertIn("resetIsTierGCPTos(),true", patched)
+        self.assertIn(ip.JS_PATCH_PREFIX, patched)
         self.assertTrue(ip.is_already_patched(patched))
+        again, _ = ip.apply_patches(patched)
+        self.assertEqual(again, patched, "patch is not idempotent")
+        reverted, n = ip.revert_in_place(patched)
+        self.assertEqual(n, 1)
+        self.assertEqual(reverted, sample)
+
+    def test_legacy_format_detected(self):
+        legacy = "resetIsTierGCPTos(),true"
+        self.assertTrue(ip.is_already_patched(legacy))
+        self.assertEqual(ip.revert_in_place(legacy)[1], 0)
 
 
 class ArchiveCacheTests(unittest.TestCase):
