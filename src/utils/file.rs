@@ -11,7 +11,7 @@ use crate::interaction::Interaction;
 pub fn file_hash(path: &Path) -> Option<String> {
     let mut file = fs::File::open(path).ok()?;
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 1024 * 1024];
+    let mut buf = [0u8; 64 * 1024];
     loop {
         use std::io::Read;
         let n = file.read(&mut buf).ok()?;

@@ -4,6 +4,7 @@
 mod support;
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use open_ag_patcher::ide::discovery::VersionStatus;
@@ -62,24 +63,10 @@ fn check_version(url: &str, expected: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-fn read_archive(archive: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>, Option<String>), String> {
-    let is_binary = archive
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n.to_lowercase().starts_with("language_server"))
-        .unwrap_or(false);
-    if is_binary {
-        let data = fs::read(archive).map_err(|e| e.to_string())?;
-        return Ok((
-            data,
-            archive.to_string_lossy().to_string(),
-            None,
-            None,
-        ));
-    }
-    let file = fs::File::open(archive).map_err(|e| e.to_string())?;
-    let decoder = flate2::read::GzDecoder::new(file);
-    let mut tar = tar::Archive::new(decoder);
+fn read_tar<R: Read>(
+    reader: R,
+) -> Result<(Vec<u8>, String, Option<Vec<u8>>, Option<String>), String> {
+    let mut tar = tar::Archive::new(reader);
     let mut binaries: Vec<(String, Vec<u8>)> = Vec::new();
     let mut asars: Vec<(String, Vec<u8>)> = Vec::new();
     for entry in tar.entries().map_err(|e| e.to_string())? {
@@ -95,12 +82,10 @@ fn read_archive(archive: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>, Opt
         let base = name.rsplit('/').next().unwrap_or("").to_string();
         if base == "language_server" || base == "language_server.exe" {
             let mut data = Vec::new();
-            use std::io::Read;
             entry.read_to_end(&mut data).map_err(|e| e.to_string())?;
             binaries.push((name, data));
         } else if base == "app.asar" || base == "app1.asar" {
             let mut data = Vec::new();
-            use std::io::Read;
             entry.read_to_end(&mut data).map_err(|e| e.to_string())?;
             asars.push((name, data));
         }
@@ -120,6 +105,82 @@ fn read_archive(archive: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>, Opt
     Ok((bin_data, bin_name, asar_data, asar_name))
 }
 
+fn read_deb(bytes: &[u8]) -> Result<(Vec<u8>, String, Option<Vec<u8>>, Option<String>), String> {
+    if !bytes.starts_with(b"!<arch>\n") {
+        return Err("not a Debian ar archive".into());
+    }
+    let mut off = 8usize;
+    let mut data_member: Option<(String, &[u8])> = None;
+    while off + 60 <= bytes.len() {
+        let hdr = &bytes[off..off + 60];
+        off += 60;
+        let name = std::str::from_utf8(&hdr[0..16])
+            .map_err(|e| e.to_string())?
+            .trim()
+            .trim_end_matches('/')
+            .to_string();
+        if name.is_empty() {
+            break;
+        }
+        let size_text = std::str::from_utf8(&hdr[48..58]).map_err(|e| e.to_string())?;
+        let size: usize = size_text.trim().parse().map_err(|e| {
+            format!("invalid ar member size for {name}: {e}")
+        })?;
+        if off + size > bytes.len() {
+            return Err(format!("truncated ar member {name}"));
+        }
+        if name.starts_with("data.tar") {
+            data_member = Some((name.clone(), &bytes[off..off + size]));
+            break;
+        }
+        off += size + (size % 2);
+    }
+    let (name, data) =
+        data_member.ok_or_else(|| "deb archive has no data.tar member".to_string())?;
+    if name.ends_with(".xz") {
+        let mut out = Vec::new();
+        lzma_rs::xz_decompress(&mut std::io::Cursor::new(data), &mut out)
+            .map_err(|e| format!("could not decompress {name}: {e}"))?;
+        read_tar(std::io::Cursor::new(out))
+    } else if name.ends_with(".gz") {
+        let decoder = flate2::read::GzDecoder::new(data);
+        read_tar(decoder)
+    } else if name == "data.tar" {
+        read_tar(data)
+    } else {
+        Err(format!("unsupported deb data archive: {name}"))
+    }
+}
+
+fn read_archive(archive: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>, Option<String>), String> {
+    let is_binary = archive
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(|n| n.to_lowercase().starts_with("language_server"))
+        .unwrap_or(false);
+    if is_binary {
+        let data = fs::read(archive).map_err(|e| e.to_string())?;
+        return Ok((
+            data,
+            archive.to_string_lossy().to_string(),
+            None,
+            None,
+        ));
+    }
+    let is_deb = archive
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("deb"))
+        .unwrap_or(false);
+    if is_deb {
+        let bytes = fs::read(archive).map_err(|e| e.to_string())?;
+        return read_deb(&bytes);
+    }
+    let file = fs::File::open(archive).map_err(|e| e.to_string())?;
+    let decoder = flate2::read::GzDecoder::new(file);
+    read_tar(decoder)
+}
+
 fn write_temp(workdir: &Path, prefix: &str, data: &[u8]) -> PathBuf {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -128,6 +189,39 @@ fn write_temp(workdir: &Path, prefix: &str, data: &[u8]) -> PathBuf {
     let path = workdir.join(format!("{prefix}{}-{stamp}", std::process::id()));
     fs::write(&path, data).unwrap();
     path
+}
+
+fn build_fake_asar(offset_json: &str) -> Vec<u8> {
+    let pkg = br#"{"version":"2.43.0"}"#;
+    let json = format!(
+        r#"{{"files":{{"package.json":{{"size":{},"offset":{}}}}}}}"#,
+        pkg.len(),
+        offset_json
+    )
+    .into_bytes();
+    let header_size = json.len() + 8;
+    let mut out = Vec::new();
+    out.extend(4u32.to_le_bytes());
+    out.extend((header_size as u32).to_le_bytes());
+    out.extend(((json.len() + 4) as u32).to_le_bytes());
+    out.extend((json.len() as u32).to_le_bytes());
+    out.extend(&json);
+    out.extend(pkg);
+    out
+}
+
+#[test]
+fn asar_version_with_string_and_numeric_offset() {
+    let root = support::temp_dir("asar-version");
+    for (i, offset_json) in ["\"0\"", "0"].iter().enumerate() {
+        let path = root.join(format!("app-{i}.asar"));
+        fs::write(&path, build_fake_asar(offset_json)).unwrap();
+        assert_eq!(
+            mdisc::read_package_json_from_asar(&path).as_deref(),
+            Some("2.43.0")
+        );
+    }
+    let _ = fs::remove_dir_all(&root);
 }
 
 #[test]

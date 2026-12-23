@@ -250,6 +250,12 @@ fn read_asar_header(file: &mut fs::File) -> Option<(Value, u64)> {
     Some((header, 8 + header_size))
 }
 
+fn json_u64(value: &Value) -> Option<u64> {
+    value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
+}
+
 pub fn read_package_json_from_asar(asar_path: &Path) -> Option<String> {
     if !asar_path.exists() {
         return None;
@@ -257,8 +263,8 @@ pub fn read_package_json_from_asar(asar_path: &Path) -> Option<String> {
     let mut file = fs::File::open(asar_path).ok()?;
     let (header, payload_offset) = read_asar_header(&mut file)?;
     let pkg = header.get("files")?.get("package.json")?;
-    let offset = pkg.get("offset")?.as_u64()?;
-    let size = pkg.get("size")?.as_u64()?;
+    let offset = json_u64(pkg.get("offset")?)?;
+    let size = json_u64(pkg.get("size")?)?;
     file.seek(SeekFrom::Start(payload_offset + offset)).ok()?;
     let mut data = vec![0u8; size as usize];
     file.read_exact(&mut data).ok()?;

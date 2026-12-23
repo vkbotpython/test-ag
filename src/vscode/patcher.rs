@@ -125,29 +125,26 @@ pub fn apply_part1(content: &str) -> (String, ApplyStatus) {
     let pathvar = Regex::new(MODERN_PATHVAR_RE).ok();
     let fs_re = Regex::new(MODERN_FS_RE).ok();
     if let (Some(anchor), Some(pathvar)) = (anchor, pathvar) {
-        if let (Some(m), Some(pv)) = (anchor.captures(content), pathvar.captures(content)) {
-            let same_var = pv
-                .get(2)
-                .zip(pv.get(3))
-                .map(|(a, b)| a.as_str() == b.as_str())
-                .unwrap_or(false);
-            if !same_var {
-                return (content.to_string(), ApplyStatus::NotFound);
-            }
-            let log_var = m.get(1).map(|x| x.as_str().to_string()).unwrap_or_default();
-            let path_name = pv.get(1).map(|x| x.as_str().to_string()).unwrap_or_default();
-            let fs_var = fs_re
-                .as_ref()
-                .and_then(|r| r.captures(content))
-                .and_then(|c| c.get(1).map(|x| x.as_str().to_string()));
-            if let Some(anchor_match) = m.get(0) {
-                let insert_at = anchor_match.end();
-                let injection = modern_injection(&log_var, &path_name, fs_var.as_deref());
-                let mut out = String::with_capacity(content.len() + injection.len());
-                out.push_str(&content[..insert_at]);
-                out.push_str(&injection);
-                out.push_str(&content[insert_at..]);
-                return (out, ApplyStatus::Applied);
+        if let Some(m) = anchor.captures(content) {
+            let pv = pathvar.captures_iter(content).find(|caps| {
+                caps.get(2).zip(caps.get(3)).is_some_and(|(a, b)| a.as_str() == b.as_str())
+            });
+            if let Some(pv) = pv {
+                let log_var = m.get(1).map(|x| x.as_str().to_string()).unwrap_or_default();
+                let path_name = pv.get(1).map(|x| x.as_str().to_string()).unwrap_or_default();
+                let fs_var = fs_re
+                    .as_ref()
+                    .and_then(|r| r.captures(content))
+                    .and_then(|c| c.get(1).map(|x| x.as_str().to_string()));
+                if let Some(anchor_match) = m.get(0) {
+                    let insert_at = anchor_match.end();
+                    let injection = modern_injection(&log_var, &path_name, fs_var.as_deref());
+                    let mut out = String::with_capacity(content.len() + injection.len());
+                    out.push_str(&content[..insert_at]);
+                    out.push_str(&injection);
+                    out.push_str(&content[insert_at..]);
+                    return (out, ApplyStatus::Applied);
+                }
             }
         }
     }

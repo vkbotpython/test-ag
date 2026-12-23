@@ -544,7 +544,7 @@ const isChannelChanged = false;
 
 | Тест | Что проверяет | Запуск |
 |---|---|---|
-| `test-agy` | Все бинари последнего релиза `google-antigravity/antigravity-cli` (8 архивов: linux/mac/windows × x64/arm64 + musl) | `cargo test --test agy_compat` |
+| `test-agy` | Все бинари последнего релиза `google-antigravity/antigravity-cli` (linux/mac/windows × x64/arm64) | `cargo test --test agy_compat` |
 | `test-vscode` | Последний VSIX `google.google-antigravity` из Marketplace: PART 1/2, детекция и идемпотентность патча, синтаксис JS через `node --check` | `cargo test --test vscode_compat` |
 | `test-ide` | Последняя сборка Antigravity IDE (Standalone) с antigravity.google/download: `main.js`, патч, детекция, идемпотентность, `node --check` | `cargo test --test ide_compat` |
 | `test-manager` | Последняя сборка Antigravity App с antigravity.google/download: гейт `language_server` (x64/ARM64), патч, версия из `app.asar` | `cargo test --test manager_compat` |
@@ -556,11 +556,11 @@ cargo test --test manager_compat -- --skip manager_release_compatibility
 cargo test --test ide_compat -- --skip ide_release_compatibility
 ```
 
-Тесты написаны на Rust и используют крейты из `Cargo.toml` (`ureq`, `tar`, `flate2`, `zip`, `sha2`, `regex`, `serde_json`) и общий модуль `test-support/mod.rs`. Для экономии трафика можно задать кэш: `AGY_TEST_CACHE`, `AG_VSCODE_CACHE`, `AG_IDE_CACHE`, `AG_MANAGER_CACHE`; конкретную версию — `AGY_RELEASE_TAG`, `AG_VSCODE_VERSION`, `AG_IDE_VERSION`, `AG_MANAGER_VERSION`. Для IDE/Manager можно передать готовый архив или бинарь через `AG_IDE_ARCHIVE` / `AG_MANAGER_ARCHIVE` (например для macOS/Windows, где архивы не tar.gz). Подробности по добавлению новых гейтов — в `AGENTS.md` соответствующей папки теста.
+Тесты написаны на Rust и используют крейты из `Cargo.toml` (`ureq`, `tar`, `flate2`, `zip`, `lzma-rs`, `sha2`, `regex`, `serde_json`) и общий модуль `test-support/mod.rs`. Для экономии трафика можно задать кэш: `AGY_TEST_CACHE`, `AG_VSCODE_CACHE`, `AG_IDE_CACHE`, `AG_MANAGER_CACHE`; конкретную версию — `AGY_RELEASE_TAG`, `AG_VSCODE_VERSION`, `AG_IDE_VERSION`, `AG_MANAGER_VERSION`. Для IDE/Manager можно передать готовый архив или бинарь через `AG_IDE_ARCHIVE` / `AG_MANAGER_ARCHIVE` (например для macOS/Windows, где архивы не tar.gz). Подробности по добавлению новых гейтов — в `AGENTS.md` соответствующей папки теста.
 
 Кэш IDE/Manager различает полный URL загрузки, поэтому архивы x64 и ARM64 не подменяют друг друга. Расширение VS Code при выборе `latest` скачивается заново; тест выводит фактическую версию из VSIX. Для повторного использования кэша расширения задайте конкретную `AG_VSCODE_VERSION`.
 
-Актуальные версии для патчера **1.4.0** (после перехода на метод `ineligible → inexigible` из ag-unblock-rs): **Antigravity CLI 1.6.0** (все 8 архивов релиза), **Antigravity App / Manager** (`language_server`) и **Antigravity IDE (Standalone)** (`main.js`) — последние сборки с antigravity.google/download, **расширение VS Code 1.14.0** (`extension.js`). Проверяются применение патча, распознавание результата и повторное применение; для бинарей — также откат, для JavaScript — `node --check`.
+Актуальные версии для патчера **1.4.0** (после перехода на метод `ineligible → inexigible` из ag-unblock-rs): **Antigravity CLI 1.6.3** (все 6 архивов релиза), **Antigravity App / Manager 2.43.0** (`language_server`, архив `.deb`), **Antigravity IDE (Standalone) 2.10.0** (`main.js`) и **расширение VS Code 1.14.0** (`extension.js`). Проверяются применение патча, распознавание результата и повторное применение; для бинарей — также откат, для JavaScript — `node --check`.
 
 ## 🔍 Логика поиска файла
 
@@ -761,7 +761,7 @@ xcode-select --install
 - `src/agy/` — поиск и бинарный патч Antigravity CLI (`agy`/`agy.exe`).
 - `src/manager/` — поиск и бинарный патч Antigravity Manager (`language_server`/`language_server.exe`), чтение версии из `app.asar`.
 - `src/vscode/` — поиск и патч расширения `google.google-antigravity` (`extension.js`) и скачанного им бинаря в `~/.gemini/bin`.
-- `test-support/mod.rs` — общие helpers для интеграционных тестов (HTTP, кэш, распаковка tar.gz/zip, `node --check`).
+- `test-support/mod.rs` — общие helpers для интеграционных тестов (HTTP, кэш, распаковка tar.gz/zip/deb, `node --check`).
 - `test-agy/`, `test-vscode/`, `test-ide/`, `test-manager/` — Rust integration-тесты и `AGENTS.md` для каждого гейта.
 - `assets/icon.ico` — иконка приложения.
 

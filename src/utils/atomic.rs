@@ -22,7 +22,7 @@ pub fn atomic_replace_posix(
     data: &[u8],
     meta_source: Option<&Path>,
 ) -> Result<(), String> {
-    let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let abs = crate::ide::discovery::absolutize(path);
 
     #[cfg(unix)]
     {

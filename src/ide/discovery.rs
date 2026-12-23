@@ -273,23 +273,6 @@ pub fn find_portable_candidates(search_type: &str) -> Vec<PathBuf> {
             if visited_dirs > max_dirs {
                 return candidates;
             }
-            if depth >= 3 {
-                continue;
-            }
-            let entries = match fs::read_dir(&dirpath) {
-                Ok(e) => e,
-                Err(_) => continue,
-            };
-            let mut children = Vec::new();
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name.starts_with('.') || prune_lower.contains(&name.to_lowercase()) {
-                    continue;
-                }
-                if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                    children.push(entry.path());
-                }
-            }
             let lower = dirpath.to_string_lossy().to_lowercase();
             let is_match = lower.contains("antigravity") || &dirpath == root;
             if is_match && !candidates.contains(&dirpath) {
@@ -304,8 +287,21 @@ pub fn find_portable_candidates(search_type: &str) -> Vec<PathBuf> {
                     candidates.push(dirpath.clone());
                 }
             }
-            for child in children {
-                stack.push((child, depth + 1));
+            if depth >= 3 {
+                continue;
+            }
+            let entries = match fs::read_dir(&dirpath) {
+                Ok(e) => e,
+                Err(_) => continue,
+            };
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || prune_lower.contains(&name.to_lowercase()) {
+                    continue;
+                }
+                if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                    stack.push((entry.path(), depth + 1));
+                }
             }
         }
     }
