@@ -6,7 +6,7 @@ mod modals;
 mod widgets;
 
 use gpui::{
-    Animation, AnimationExt, Context, FontWeight, Render, SharedString, Window, div, prelude::*,
+    Animation, AnimationExt, Context, Div, FontWeight, Render, SharedString, Window, div, prelude::*,
     px, rgb, rgba, svg,
 };
 
@@ -15,7 +15,42 @@ use open_ag_patcher::vscode::discovery::describe_gemini_binary_path;
 use crate::gui::app::AppView;
 use crate::gui::icons;
 use crate::gui::models::PathKind;
+use crate::gui::theme::Theme;
 use crate::gui::ui::widgets::{button, pill};
+
+impl AppView {
+    /// Custom always-visible scrollbar for the targets list. GPUI does not draw
+    /// native scrollbars, so the thumb position is derived from `ScrollHandle`.
+    fn render_targets_scrollbar(&self, th: Theme) -> Div {
+        let column = div().w(px(8.)).flex_none().relative().rounded_full();
+        let max_y = self.targets_scroll.max_offset().y.as_f32();
+        let viewport_h = self.targets_scroll.bounds().size.height.as_f32();
+        if max_y <= 1.0 || viewport_h <= 1.0 {
+            return column;
+        }
+        let offset_y = (-self.targets_scroll.offset().y.as_f32()).clamp(0.0, max_y);
+        let content_h = viewport_h + max_y;
+        let min_thumb = 44.0_f32.min(viewport_h);
+        let thumb_h = (viewport_h * (viewport_h / content_h)).clamp(min_thumb, viewport_h);
+        let travel = (viewport_h - thumb_h).max(0.0);
+        let progress = if max_y > 0.0 {
+            (offset_y / max_y).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let thumb_top = travel * progress;
+        column.bg(rgb(th.border)).child(
+            div()
+                .absolute()
+                .top(px(thumb_top))
+                .left(px(0.))
+                .w(px(8.))
+                .h(px(thumb_h))
+                .rounded_full()
+                .bg(rgb(th.muted)),
+        )
+    }
+}
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -229,12 +264,24 @@ impl Render for AppView {
                     .p_5()
                     .child(
                         div()
-                            .id("left-scroll")
+                            .flex()
+                            .flex_row()
                             .flex_1()
                             .min_w_0()
-                            .overflow_scroll()
-                            .pr_2()
-                            .child(left_column),
+                            .min_h_0()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("left-scroll")
+                                    .flex_1()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .overflow_scroll()
+                                    .track_scroll(&self.targets_scroll)
+                                    .pr_1()
+                                    .child(left_column),
+                            )
+                            .child(self.render_targets_scrollbar(th)),
                     )
                     .child(logs_panel),
             )

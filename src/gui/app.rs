@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_channel::{Receiver, Sender};
-use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, Window};
+use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, ScrollHandle, Window};
 
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
@@ -136,6 +136,7 @@ pub struct AppView {
     pub(crate) about_copied: bool,
     pub(crate) copy_generation: u64,
     pub(crate) modal_seq: u64,
+    pub(crate) targets_scroll: ScrollHandle,
     theme_transition: Option<ThemeTransition>,
     theme_generation: u64,
     lang_transition: Option<LangTransition>,
@@ -460,6 +461,7 @@ impl AppView {
             about_copied: false,
             copy_generation: 0,
             modal_seq: 0,
+            targets_scroll: ScrollHandle::new(),
             theme_transition: None,
             theme_generation: 0,
             lang_transition: None,
