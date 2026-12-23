@@ -29,6 +29,7 @@ pub fn atomic_replace_posix(
         use std::io::Write;
         use std::os::unix::fs::MetadataExt;
         use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::io::AsRawFd;
 
         let lmeta = fs::symlink_metadata(&abs).map_err(|e| e.to_string())?;
         if lmeta.file_type().is_symlink() {
@@ -65,7 +66,7 @@ pub fn atomic_replace_posix(
                         file.sync_all().map_err(|e| e.to_string())?;
                         let fd = file.as_raw_fd();
                         let _ = unsafe { libc::fchown(fd, st.uid(), st.gid()) };
-                        let _ = unsafe { libc::fchmod(fd, st.mode() & 0o7777) };
+                        let _ = unsafe { libc::fchmod(fd, (st.mode() & 0o7777) as libc::mode_t) };
                         Ok(())
                     })();
                     drop(file);

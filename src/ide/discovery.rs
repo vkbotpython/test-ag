@@ -6,7 +6,9 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use crate::compare_versions;
-use crate::constants::{AG_REGISTRY_SUBKEY, MIN_AG_VERSION};
+#[cfg(windows)]
+use crate::constants::AG_REGISTRY_SUBKEY;
+use crate::constants::MIN_AG_VERSION;
 use crate::utils::file::{get_posix_invoking_user_home, home_dir};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
