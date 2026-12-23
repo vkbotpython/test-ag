@@ -14,32 +14,15 @@ default:
 .build-windows:
   stage: build
   script:
-    - $pythonPlatform = python -c "import sysconfig; print(sysconfig.get_platform())"
-    - |
-      if ($pythonPlatform -ne $env:PYTHON_PLATFORM) {
-        throw "Expected Python for $env:PYTHON_PLATFORM, found $pythonPlatform."
-      }
-    - Set-Location source
-    - python -m venv .venv
-    - .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-    - $outputName = "Open_AG_Patcher_Windows_$env:BUILD_ARCH"
-    - >-
-      .\.venv\Scripts\python.exe -m PyInstaller --onefile
-      --uac-admin
-      --icon=icon.ico
-      --name="$outputName"
-      --noupx
-      --clean
-      --version-file=version.txt
-      main.py
-    - |
-      if (-not (Test-Path -LiteralPath "dist/$outputName.exe" -PathType Leaf)) {
-        throw "Missing build artifact: dist/$outputName.exe"
-      }
+    - rustup target add $env:RUST_TARGET
+    - cargo build --release --target $env:RUST_TARGET
+    - $outputName = "Open_AG_Patcher_Windows_$env:BUILD_ARCH.exe"
+    - Copy-Item "target/$env:RUST_TARGET/release/open-ag-patcher.exe" $outputName
+    - if (-not (Test-Path -LiteralPath $outputName -PathType Leaf)) { throw "Missing build artifact: $outputName" }
   artifacts:
-    name: python-windows-${BUILD_ARCH}
+    name: rust-windows-${BUILD_ARCH}
     paths:
-      - source/dist/Open_AG_Patcher_Windows_${BUILD_ARCH}.exe
+      - Open_AG_Patcher_Windows_${BUILD_ARCH}.exe
 
 build-windows-x64:
   extends: .build-windows
@@ -47,38 +30,30 @@ build-windows-x64:
     - saas-windows-medium-amd64
   variables:
     BUILD_ARCH: x64
-    PYTHON_PLATFORM: win-amd64
+    RUST_TARGET: x86_64-pc-windows-msvc
 
 build-windows-arm64:
   extends: .build-windows
-  # Собственный Windows ARM64 runner с PowerShell и нативным Python в PATH.
   tags:
     - windows-arm64
   variables:
     BUILD_ARCH: arm64
-    PYTHON_PLATFORM: win-arm64
+    RUST_TARGET: aarch64-pc-windows-msvc
 
 .build-linux:
   stage: build
-  image: python:3.14-bookworm
+  image: rust:bookworm
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-xkb-dev libvulkan-dev libfontconfig1-dev libfreetype6-dev libasound2-dev
   script:
-    - cd source
-    - python -m pip install -r requirements.txt
-    - >-
-      python -m PyInstaller --onefile
-      --icon=icon.ico
-      --name="Open_AG_Patcher_Linux_${BUILD_ARCH}"
-      --hidden-import=packaging
-      --hidden-import=packaging.version
-      --hidden-import=packaging.specifiers
-      --hidden-import=packaging.requirements
-      --clean
-      main.py
-    - test -s "dist/Open_AG_Patcher_Linux_${BUILD_ARCH}"
+    - cargo build --release
+    - cp target/release/open-ag-patcher "Open_AG_Patcher_Linux_${BUILD_ARCH}"
+    - test -s "Open_AG_Patcher_Linux_${BUILD_ARCH}"
   artifacts:
-    name: python-linux-${BUILD_ARCH}
+    name: rust-linux-${BUILD_ARCH}
     paths:
-      - source/dist/Open_AG_Patcher_Linux_${BUILD_ARCH}
+      - Open_AG_Patcher_Linux_${BUILD_ARCH}
 
 build-linux-x64:
   extends: .build-linux
@@ -99,29 +74,13 @@ build-macos:
   tags:
     - saas-macos-medium-m1
   image: macos-26-xcode-26
-  variables:
-    PYTHON_VERSION: '3.14.10'
   script:
-    # Официальный установщик Python для macOS содержит обе архитектуры.
-    - >-
-      curl --fail --silent --show-error --location --output python-universal2.pkg
-      "https://www.python.org/ftp/python/${PYTHON_VERSION}/python-${PYTHON_VERSION}-macos11.pkg"
-    - sudo installer -pkg python-universal2.pkg -target /
-    - cd source
-    - /Library/Frameworks/Python.framework/Versions/${PYTHON_VERSION%.*}/bin/python3 -m venv .venv
-    - .venv/bin/python -m pip install -r requirements.txt
-    - >-
-      .venv/bin/python -m PyInstaller --onefile
-      --name="Open_AG_Patcher_macOS"
-      --target-arch universal2
-      --hidden-import=packaging
-      --hidden-import=packaging.version
-      --hidden-import=packaging.specifiers
-      --hidden-import=packaging.requirements
-      --clean
-      main.py
-    - lipo dist/Open_AG_Patcher_macOS -verify_arch x86_64 arm64
+    - rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    - cargo build --release --target aarch64-apple-darwin
+    - cargo build --release --target x86_64-apple-darwin
+    - lipo -create target/aarch64-apple-darwin/release/open-ag-patcher target/x86_64-apple-darwin/release/open-ag-patcher -output Open_AG_Patcher_macOS
+    - lipo -verify_arch x86_64 arm64 Open_AG_Patcher_macOS
   artifacts:
-    name: python-macos-universal2
+    name: rust-macos-universal2
     paths:
-      - source/dist/Open_AG_Patcher_macOS
+      - Open_AG_Patcher_macOS

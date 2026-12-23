@@ -3,8 +3,8 @@
 ## 1. Что это
 
 `test-manager/` проверяет, что бинарный патч
-`source/patcher/manager/patcher.py` + `source/patcher/utils/literal.py`
-находится в свежей сборке Antigravity App с https://antigravity.google/download.
+`src/manager/patcher.rs` + `src/utils/literal.rs` находится в свежей сборке
+Antigravity App с https://antigravity.google/download.
 
 Метод перенесён из `ag-unblock-rs`: вместо machine-code гейтов
 `hasValidAuth=true` (x64/ARM64, `MANAGER_GATE_*`) патчер заменяет 10-байтовый
@@ -13,22 +13,28 @@
 тест ловит момент, когда патч перестал применяться.
 
 Файлы:
-- `test_manager_release.py` — тест (только stdlib + сам патчер): литерал, патч,
-  детекция, идемпотентность, откат, чтение версии из `app.asar`, синтетика.
-- `__init__.py` — пустой, для `unittest discover`.
+- `test-manager/manager_release.rs` — Rust integration test
+  (`[[test]] name = "manager_compat"` в `Cargo.toml`): литерал, патч, детекция,
+  идемпотентность, откат, чтение версии из `app.asar`, синтетика.
+- `test-manager/AGENTS.md` — эта инструкция.
 
 ## 2. Как запускать
 
 ```bash
-python test-manager/test_manager_release.py
-python test-manager/test_manager_release.py LiteralPatchTests ArchiveCacheTests
-python -m unittest discover -s test-manager -v
+# только офлайн-тесты литерала и кэша
+cargo test --test manager_compat -- --skip manager_release_compatibility
+
+# полный тест с загрузкой Antigravity App (~214 МБ)
+cargo test --test manager_compat
+
+# отдельный тест
+cargo test --test manager_compat status_detection
 ```
 
 Переменные окружения:
 - `AG_MANAGER_ARCHIVE` — готовый архив (или прямо `language_server`) на диске.
 - `AG_MANAGER_URL` — прямой URL архива вместо разбора страницы загрузки.
-- `AG_MANAGER_VERSION` — ожидаемая версия ( например `2.40.0`).
+- `AG_MANAGER_VERSION` — ожидаемая версия (например `2.40.0`).
 - `AG_MANAGER_PLATFORM` — платформа со страницы загрузки (по умолчанию `linux-x64`).
 - `AG_MANAGER_CACHE` — каталог кэша архивов (без него каждый прогон качает ~214 МБ).
 
@@ -42,14 +48,15 @@ tar.gz (linux). Для macOS/Windows передайте готовый бина�
 
 ## 3. Как устроен патч
 
-- `literal.OLD = b"ineligible"`, `literal.NEW = b"inexigible"` — оба по 10 байт.
+- `literal::OLD = b"ineligible"`, `literal::NEW = b"inexigible"` — оба по 10 байт.
 - `count_subslice` / `offsets_of` — поиск всех вхождений; `replace_subslice` —
   замена всех вхождений (работает и в обратную сторону для отката).
 - `status_of_data(data)` / `get_status(path)`: `patched` (только NEW),
   `unpatched` (есть OLD), `unknown` (нет ни одного литерала — патч отказывается).
-- `LiteralGate` совместим с `apply_patches_to_data()` из `utils/atomic.py`.
+- `LiteralGate` совместим с `apply_patches_to_data()` из `src/utils/atomic.rs`.
 - Проверка версии Antigravity (`check_antigravity_version`) осталась: версия
-  читается из `package.json` внутри `app.asar`, минимум — `MIN_ANTIGRAVITY_VERSION`.
+  читается из `package.json` внутри `app.asar`, минимум — `MIN_ANTIGRAVITY_VERSION`
+  (`src/constants.rs`).
 - Бэкап `<path>.agybak` создаётся только из чистого файла; откат без бэкапа —
   побайтовая замена `NEW → OLD` через атомарную запись.
 
@@ -57,7 +64,7 @@ tar.gz (linux). Для macOS/Windows передайте готовый бина�
 
 1. `ineligible literal not found` / `status == unknown` — распакуйте свежий
    `language_server`, найдите строку `ineligible` и посмотрите новый токен.
-2. Если литерал изменился, обновите `OLD`/`NEW` в `source/patcher/utils/literal.py`,
+2. Если литерал изменился, обновите `OLD`/`NEW` в `src/utils/literal.rs`,
    сохранив backward-совместимость со старыми сборками.
 3. Прогоните тест по свежему бинарю и синтетическим литералам.
 4. Обновите упоминание версии в `README.md`. Комментарии в коде — на русском
@@ -67,10 +74,11 @@ tar.gz (linux). Для macOS/Windows передайте готовый бина�
 
 | Папка | Что проверяет | Патчер |
 |---|---|---|
-| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `source/patcher/agy/patcher.py` |
-| `test-vscode` | `extension.js` расширения VS Code | `source/patcher/vscode/patcher.py` |
-| `test-ide` | `main.js` Antigravity IDE (Standalone) | `source/patcher/ide/patcher.py` |
-| `test-manager` | `language_server` Antigravity App | `source/patcher/manager/patcher.py` |
+| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `src/agy/patcher.rs` + `src/utils/literal.rs` |
+| `test-vscode` | `extension.js` расширения VS Code | `src/vscode/patcher.rs` |
+| `test-ide` | `main.js` Antigravity IDE (Standalone) | `src/ide/patcher.rs` |
+| `test-manager` | `language_server` Antigravity App | `src/manager/patcher.rs` + `src/utils/literal.rs` |
 
-Все тесты — только stdlib (плюс сам патчер), скачанные архивы в git не коммитятся.
-Новые папки тестов должны содержать `AGENTS.md`, `__init__.py` и тест-скрипт.
+Все тесты — Rust integration tests, скачанные архивы в git не коммитятся.
+Новые папки тестов должны содержать `AGENTS.md` и `.rs`-тест, подключённый
+через `[[test]]` в `Cargo.toml`.

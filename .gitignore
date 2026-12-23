@@ -1,27 +1,12 @@
-# Environments
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Environment files
 .env/
 .venv/
 venv/
-source/.env/
-source/.venv/
-
-# Python bytecode and caches
-__pycache__/
-*.py[cod]
-*$py.class
-.pytest_cache/
-.mypy_cache/
-.coverage
-htmlcov/
-
-# Python builds and packaging
-build/
-dist/
-source/build/
-source/dist/
-*.spec
-*.egg-info/
-*.manifest
 
 # Patcher backups (created next to patched targets)
 *.agybak
@@ -29,10 +14,9 @@ source/dist/
 *.bak
 *.bak-*
 
-# Downloaded CLI binaries and test-agy artifacts.
-# Якоря '/' нужны: без них шаблон 'agy' игнорирует исходный модуль source/patcher/agy/.
-# Архивы и распакованные каталоги ('* extracted/') игнорируются глобально.
+# Downloaded CLI binaries and test artifacts
 *.tar.gz
+*.tgz
 *.zip
 /antigravity
 /antigravity.exe

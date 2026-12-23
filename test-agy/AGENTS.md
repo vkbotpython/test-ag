@@ -3,9 +3,8 @@
 ## 1. Что это
 
 `test-agy/` проверяет, что бинарный патч
-`source/patcher/agy/patcher.py` + `source/patcher/utils/literal.py`
-находится во **всех официальных билдах** последнего релиза
-`google-antigravity/antigravity-cli` (linux/mac/windows × x64/arm64).
+`src/agy/patcher.rs` + `src/utils/literal.rs` находится во **всех официальных билдах**
+последнего релиза `google-antigravity/antigravity-cli` (linux/mac/windows × x64/arm64).
 
 Метод перенесён из `ag-unblock-rs` (kilobyt1/ag-unblock-rs): вместо набора
 архитектурно-зависимых machine-code гейтов (`CLI_GATE_X64`, `CLI_GATE_ARM64*`)
@@ -14,15 +13,21 @@
 и архитектуре. Google может переименовать литерал — тест ловит этот момент.
 
 Файлы:
-- `test_cli_releases.py` — сам тест (только stdlib).
-- `__init__.py` — пустой, для `unittest discover`.
+- `test-agy/cli_releases.rs` — Rust integration test (`[[test]] name = "agy_compat"`
+  в `Cargo.toml`), использует `test-support/mod.rs`.
+- `test-agy/AGENTS.md` — эта инструкция.
 
 ## 2. Как запускать
 
 ```bash
-python test-agy/test_cli_releases.py
-python test-agy/test_cli_releases.py LiteralPatchTests
-python -m unittest discover -s test-agy -v
+# только офлайн-тесты литерала (без сети)
+cargo test --test agy_compat -- --skip cli_release_compatibility
+
+# полный тест с загрузкой всех релизов CLI (~800 МБ)
+cargo test --test agy_compat
+
+# отдельный тест
+cargo test --test agy_compat status_detection
 ```
 
 Переменные окружения:
@@ -35,48 +40,51 @@ python -m unittest discover -s test-agy -v
 
 ## 3. Как устроен патч
 
-- `literal.OLD = b"ineligible"`, `literal.NEW = b"inexigible"` — оба по 10 байт.
+- `literal::OLD = b"ineligible"`, `literal::NEW = b"inexigible"` — оба по 10 байт.
 - `count_subslice(data, needle)` / `offsets_of(data, needle)` — поиск всех
-  неперекрывающихся вхождений; `replace_subslice(data, old, new)` — замена всех
-  вхождений (используется и для отката `NEW → OLD`).
+  неперекрывающихся вхождений; `replace_subslice(&mut data, old, new)` возвращает
+  `Result<usize, String>` и используется для патча и отката `NEW → OLD`.
 - `status_of_data(data)` / `get_status(path)`:
   - `patched` — есть `inexigible`, нет `ineligible`;
   - `unpatched` — есть `ineligible` (в том числе вместе с `inexigible`, тогда
     патчатся оставшиеся вхождения);
   - `unknown` — ни одного литерала (неподдерживаемая версия), патч отказывается писать.
-- `LiteralGate` (`orig`/`fix`/`desc`) совместим с `apply_patches_to_data()`
-  из `utils/atomic.py`: валидация проверяет смещения, границы и неизменность размера.
+- `LiteralGate { orig, fix, desc }` (`literal::GATE`) совместим с
+  `apply_patches_to_data(&mut data, &[(offset, &GATE)])` из `src/utils/atomic.rs`:
+  валидация проверяет смещения, границы и неизменность размера.
 - Бэкап `<path>.agybak` создаётся только из 100% чистого файла (`NEW` отсутствует),
   чтобы не затереть оригинал. Откат возможен и без бэкапа — побайтово `NEW → OLD`.
 
 ## 4. Тест упал с `ineligible literal not found` — что делать
 
-Это значит, что в новой сборкеliterал переименован. Алгоритм:
+Это значит, что в новой сборке литерал переименован. Алгоритм:
 
 1. Скачай проблемный бинарь из релиза, распакуй (`antigravity` / `antigravity.exe`).
 2. Найди в нём строки вида `ineligible`, `ineligibleTiers`, `ineligibleReason` —
-  чтобы понять новый токен, который гейт использует вместо `ineligible`.
+   чтобы понять новый токен, который гейт использует вместо `ineligible`.
 3. Убедись, что замена нового токена на такой же по длине не ломает размер файла.
-4. Обнови `OLD`/`NEW` в `source/patcher/utils/literal.py`, сохранив совместимость
+4. Обнови `OLD`/`NEW` в `src/utils/literal.rs`, сохранив совместимость
    со старым литералом (поддержи несколько вариантов, если нужно).
 5. Прогони тест по всем билдам с `AGY_TEST_CACHE`; обнови `README.md`.
 
 ## 5. Ловушки
 
 - Не меняй длину литералов: `apply_patches_to_data()` откажет в патче, если
-  `len(fix) != len(orig)` — это защита от сдвига всех последующих смещений.
-- `test-agy` — только stdlib; `capstone`/другие пакеты можно ставить локально
-  для исследования, но не в зависимости проекта.
+  `fix.len() != orig.len()` — это защита от сдвига всех последующих смещений.
+- Тесты используют обычные Rust-крейты из `[dependencies]`/`[dev-dependencies]`;
+  `capstone`/другие пакеты можно ставить локально для исследования, но не в
+  зависимости проекта.
 - Комментарии в коде — на русском (конвенция репозитория).
 
 ## 6. Другие гейты репозитория
 
 | Папка | Что проверяет | Патчер |
 |---|---|---|
-| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `source/patcher/agy/patcher.py` |
-| `test-vscode` | `extension.js` расширения VS Code | `source/patcher/vscode/patcher.py` |
-| `test-ide` | `main.js` Antigravity IDE (Standalone) | `source/patcher/ide/patcher.py` |
-| `test-manager` | `language_server` Antigravity App | `source/patcher/manager/patcher.py` |
+| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `src/agy/patcher.rs` + `src/utils/literal.rs` |
+| `test-vscode` | `extension.js` расширения VS Code | `src/vscode/patcher.rs` |
+| `test-ide` | `main.js` Antigravity IDE (Standalone) | `src/ide/patcher.rs` |
+| `test-manager` | `language_server` Antigravity App | `src/manager/patcher.rs` + `src/utils/literal.rs` |
 
-Все тесты — только stdlib (плюс сам патчер), скачанные архивы в git не коммитятся.
-Новые папки тестов должны содержать `AGENTS.md`, `__init__.py` и тест-скрипт.
+Все тесты — Rust integration tests, скачанные архивы в git не коммитятся.
+Новые папки тестов должны содержать `AGENTS.md` и `.rs`-тест, подключённый
+через `[[test]]` в `Cargo.toml`.

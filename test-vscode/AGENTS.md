@@ -2,21 +2,21 @@
 
 ## 1. Что это
 
-`test-vscode/` проверяет, что паттерны патчера `source/patcher/vscode/patcher.py`
+`test-vscode/` проверяет, что паттерны патчера `src/vscode/patcher.rs`
 находятся в **последней версии** расширения `google.google-antigravity` из
 Marketplace. Google минифицирует `extension.js` и меняет имена внутренних
 переменных — тест ловит момент, когда патч перестаёт применяться.
 
 Файлы:
-- `test_extension_release.py` — тест (только stdlib), скачивает VSIX и проверяет
+- `test-vscode/extension_release.rs` — Rust integration test
+  (`[[test]] name = "vscode_compat"` в `Cargo.toml`), скачивает VSIX и проверяет
   обе части патча, детекцию, идемпотентность и (при наличии `node`) синтаксис.
-- `__init__.py` — пустой, для `unittest discover`.
+- `test-vscode/AGENTS.md` — эта инструкция.
 
 ## 2. Запуск
 
 ```bash
-python test-vscode/test_extension_release.py
-python -m unittest discover -s test-vscode -v
+cargo test --test vscode_compat
 ```
 
 Переменные окружения:
@@ -32,9 +32,10 @@ VSIX Marketplace — это gzip-обёртка вокруг zip; внутри �
 ## 3. Как устроен патч
 
 - **Старый формат** (неминифицированный `extension.js`):
-  PART 1 ищет `outputChannel.appendLine('[INSTALL] Checking Antigravity releases...')`
+  PART 1 (`apply_part1`) ищет `outputChannel.appendLine('[INSTALL] Checking Antigravity releases...')`
   и вставляет guard с `options.targetPathOverride`/`getInstalledTargetPath`.
-  PART 2 заменяет `const isChannelChanged = manifestFetched && lastInstalledUrl !== releaseBaseUrl;`
+  PART 2 (`apply_part2`) заменяет
+  `const isChannelChanged = manifestFetched && lastInstalledUrl !== releaseBaseUrl;`
   на `const isChannelChanged = false;`. Оба варианта сохранены для старых установок.
 - **Новый формат** (1.13.0+, минификация):
   - точка вставки — вызов `<log>.appendLine("[INSTALL] Checking Antigravity releases...")`;
@@ -51,29 +52,34 @@ VSIX Marketplace — это gzip-обёртка вокруг zip; внутри �
     что сразу после присваивания идёт `<flag>&&(`. Это strict-якорь: без него
     можно пропатчить постороннюю переменную.
 
-Имена минификатора (`m`, `la`, `na`, `fg`) **не хардкодятся** — они вычитываются
-из файла в момент патча. Комментарии в коде — на русском (конвенция репозитория).
+Regex для старого и нового формата реализованы через `regex` (без обратных ссылок:
+`[^'"]*` гарантирует отсутствие кавычек внутри строки, а для пути проверяется
+совпадение имени переменной вручную). Имена минификатора (`m`, `la`, `na`, `fg`)
+**не хардкодятся** — они вычитываются из файла в момент патча. Комментарии в коде —
+на русском (конвенция репозитория).
 
 ## 4. Тест упал — что делать
 
-1. Посмотреть, какая часть не найдена (`PART 1` или `PART 2`).
+1. Посмотреть, какая часть не найдена (`ApplyStatus::NotFound` у PART 1 или PART 2).
 2. Распаковать свежий VSIX, найти `extension.js`, посмотреть контекст вокруг
    `Checking Antigravity releases` и `Release channel change detected`.
-3. Обновить соответствующий regex/якорь в `source/patcher/vscode/patcher.py`,
+3. Обновить соответствующий regex/якорь в `src/vscode/patcher.rs`,
    сохранив старые варианты для обратной совместимости.
 4. Проверить: ровно одно совпадение каждого якоря в новом файле, патч меняет
    файл, `is_already_patched()` истинна, повторный патч ничего не меняет,
    `node --check` проходит.
-5. Обновить упоминание версии в `README.md` и bump `VERSION` в константах.
+5. Обновить упоминание версии в `README.md` и bump `VERSION` в `src/constants.rs`
+   и `Cargo.toml`.
 
 ## 5. Другие гейты репозитория
 
 | Папка | Что проверяет | Патчер |
 |---|---|---|
-| `test-agy` | Байт-гейты CLI (`antigravity` / `agy`) | `source/patcher/agy/patcher.py` |
-| `test-vscode` | `extension.js` расширения VS Code | `source/patcher/vscode/patcher.py` |
-| `test-ide` | `main.js` Antigravity IDE (Standalone) | `source/patcher/ide/patcher.py` |
-| `test-manager` | `language_server` Antigravity App | `source/patcher/manager/patcher.py` |
+| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `src/agy/patcher.rs` + `src/utils/literal.rs` |
+| `test-vscode` | `extension.js` расширения VS Code | `src/vscode/patcher.rs` |
+| `test-ide` | `main.js` Antigravity IDE (Standalone) | `src/ide/patcher.rs` |
+| `test-manager` | `language_server` Antigravity App | `src/manager/patcher.rs` + `src/utils/literal.rs` |
 
-Все тесты — только stdlib (плюс сам патчер), скачанные архивы в git не коммитятся.
-Новые папки тестов должны содержать `AGENTS.md`, `__init__.py` и тест-скрипт.
+Все тесты — Rust integration tests, скачанные архивы в git не коммитятся.
+Новые папки тестов должны содержать `AGENTS.md` и `.rs`-тест, подключённый
+через `[[test]]` в `Cargo.toml`.

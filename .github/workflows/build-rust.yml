@@ -1,0 +1,107 @@
+name: Build Rust
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# Отмена устаревших сборок при новых коммитах в ту же ветку.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-x64:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Stage artifact
+        run: Copy-Item target/x86_64-pc-windows-msvc/release/open-ag-patcher.exe Open_AG_Patcher_Windows_x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows-x64
+          path: Open_AG_Patcher_Windows_x64.exe
+          if-no-files-found: error
+
+  build-windows-arm64:
+    name: Build Windows (arm64)
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target aarch64-pc-windows-msvc
+      - name: Stage artifact
+        run: Copy-Item target/aarch64-pc-windows-msvc/release/open-ag-patcher.exe Open_AG_Patcher_Windows_arm64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows-arm64
+          path: Open_AG_Patcher_Windows_arm64.exe
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GPUI system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config clang libclang-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libxcb-xkb-dev \
+            libvulkan-dev libfontconfig1-dev libfreetype6-dev libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Stage artifact
+        run: cp target/release/open-ag-patcher Open_AG_Patcher_Linux_${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-linux-${{ matrix.arch }}
+          path: Open_AG_Patcher_Linux_${{ matrix.arch }}
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (universal2)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --target aarch64-apple-darwin
+      - run: cargo build --release --target x86_64-apple-darwin
+      - name: Create universal binary
+        run: |
+          lipo -create \
+            target/aarch64-apple-darwin/release/open-ag-patcher \
+            target/x86_64-apple-darwin/release/open-ag-patcher \
+            -output Open_AG_Patcher_macOS
+          lipo -verify_arch x86_64 arm64 Open_AG_Patcher_macOS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-macos-universal2
+          path: Open_AG_Patcher_macOS
+          if-no-files-found: error
