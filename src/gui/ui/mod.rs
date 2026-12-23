@@ -5,11 +5,12 @@ mod logs;
 mod modals;
 mod widgets;
 
-use gpui::{Context, FontWeight, Render, Window, div, prelude::*, rgb, rgba};
+use gpui::{Context, FontWeight, Render, Window, div, prelude::*, px, rgb, rgba, svg};
 
 use open_ag_patcher::vscode::discovery::describe_gemini_binary_path;
 
 use crate::gui::app::AppView;
+use crate::gui::icons;
 use crate::gui::models::PathKind;
 use crate::gui::ui::widgets::{button, pill};
 
@@ -77,6 +78,8 @@ impl Render for AppView {
                     "main.js · isGoogleInternal bypass",
                     "main.js · обход isGoogleInternal",
                 ),
+                icons::CODE,
+                th.blue,
                 ide,
                 0,
                 0,
@@ -86,6 +89,8 @@ impl Render for AppView {
                 cx,
                 "Antigravity 2.0",
                 "language_server · literal patch",
+                icons::MEMORY,
+                th.green,
                 manager,
                 1,
                 1,
@@ -98,6 +103,8 @@ impl Render for AppView {
                     "agy/agy.exe · eligibility check bypass",
                     "agy/agy.exe · обход проверки eligibility",
                 ),
+                icons::TERMINAL,
+                th.yellow,
                 agy,
                 2,
                 2,
@@ -107,6 +114,8 @@ impl Render for AppView {
                 cx,
                 "Antigravity VS Code Extension",
                 "extension.js + ~/.gemini/bin binary",
+                icons::EXTENSION,
+                th.blue,
                 vscode,
                 3,
                 3,
@@ -125,34 +134,62 @@ impl Render for AppView {
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap_1()
+                            .items_center()
+                            .gap_3()
+                            .min_w_0()
                             .child(
                                 div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(th.text))
-                                    .child(self.tr(
-                                        "VS Code downloaded binary (agy)",
-                                        "Загружаемый бинарник VS Code (agy)",
-                                    )),
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .w(px(38.))
+                                    .h(px(38.))
+                                    .rounded_md()
+                                    .flex_none()
+                                    .border_1()
+                                    .border_color(rgb(th.border))
+                                    .bg(rgb(th.panel_2))
+                                    .child(
+                                        svg()
+                                            .data(icons::DOWNLOAD)
+                                            .w(px(20.))
+                                            .h(px(20.))
+                                            .text_color(rgb(th.muted)),
+                                    ),
                             )
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(rgb(if vscode_agy.found {
-                                        th.blue
-                                    } else {
-                                        th.muted
-                                    }))
-                                    .child(vscode_agy_path),
-                            )
-                            .child(div().text_xs().text_color(rgb(th.muted)).child(format!(
-                                "{}: {} · {}",
-                                self.tr("Expected", "Ожидается"),
-                                describe_gemini_binary_path(),
-                                vscode_agy_status
-                            ))),
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgb(th.text))
+                                            .child(self.tr(
+                                                "VS Code downloaded binary (agy)",
+                                                "Загружаемый бинарник VS Code (agy)",
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgb(if vscode_agy.found {
+                                                th.blue
+                                            } else {
+                                                th.muted
+                                            }))
+                                            .child(vscode_agy_path),
+                                    )
+                                    .child(div().text_xs().text_color(rgb(th.muted)).child(format!(
+                                        "{}: {} · {}",
+                                        self.tr("Expected", "Ожидается"),
+                                        describe_gemini_binary_path(),
+                                        vscode_agy_status
+                                    ))),
+                            ),
                     )
                     .child(
                         button("vsagy-path", set_path_label, th.dark_btn, th.text).on_click(

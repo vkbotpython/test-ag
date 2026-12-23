@@ -726,10 +726,39 @@ xcode-select --install
      lipo Open_AG_Patcher_macOS -verify_arch x86_64 arm64
      ```
 
+### Локальная сборка скриптами
+
+Для быстрой сборки готового бинарника в `dist/`:
+
+```bat
+:: Windows (cmd)
+build.bat
+build.bat debug
+build.bat --target aarch64-pc-windows-msvc
+```
+
+```powershell
+# Windows (PowerShell)
+.\build.ps1
+.\build.ps1 -Profile debug
+```
+
+```bash
+# Linux / macOS / Git Bash
+chmod +x build.sh
+./build.sh
+./build.sh debug
+./build.sh --target aarch64-unknown-linux-gnu
+./build.sh --universal   # macOS universal2 (arm64 + x86_64)
+```
+
+Скрипты проверяют наличие `cargo`, собирают выбранный профиль и копируют результат в `dist/` с именем вида `Open_AG_Patcher_Windows_x64.exe`, `Open_AG_Patcher_Linux_x64` или `Open_AG_Patcher_macOS_arm64`. Дополнительные аргументы передаются в `cargo build`.
+
 ## Структура проекта
 
 - `Cargo.toml` / `Cargo.lock` — манифест Rust-проекта, зависимости, `[[test]]` для четырёх compat-тестов.
 - `build.rs` — встраивание иконки (`assets/icon.ico`, resource ID 1 — её же использует GPUI для окна) и version-info в Windows exe через `winresource`.
+- `build.bat` / `build.ps1` / `build.sh` — скрипты локальной сборки (Windows cmd, PowerShell, Linux/macOS/Git Bash) с выкладкой артефакта в `dist/`.
 - `src/main.rs` — минимальная точка входа: разбор аргументов, повышение прав (UAC) и создание окна GPUI. На Windows собирается как GUI-приложение (`windows_subsystem = "windows"`) без окна CMD.
 - `src/gui/` — модульный GUI-слой:
   - `app.rs` — состояние `AppView`, фоновые воркеры, действия патчинга/восстановления, проверка обновлений, копирование карты.

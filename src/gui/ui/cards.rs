@@ -1,4 +1,4 @@
-use gpui::{Context, Div, FontWeight, div, prelude::*, rgb};
+use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, svg};
 
 use crate::gui::app::AppView;
 use crate::gui::models::{PathKind, TargetCard};
@@ -10,6 +10,8 @@ impl AppView {
         cx: &mut Context<Self>,
         title: &'static str,
         subtitle: &'static str,
+        icon_data: &'static [u8],
+        icon_color: u32,
         card: TargetCard,
         patch_action: usize,
         restore_action: usize,
@@ -116,16 +118,50 @@ impl AppView {
                     .child(
                         div()
                             .flex()
-                            .flex_col()
-                            .gap_1()
+                            .items_center()
+                            .gap_3()
+                            .min_w_0()
                             .child(
                                 div()
-                                    .text_lg()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(th.text))
-                                    .child(title),
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .w(px(38.))
+                                    .h(px(38.))
+                                    .rounded_md()
+                                    .flex_none()
+                                    .border_1()
+                                    .border_color(rgb(if card.found {
+                                        th.border
+                                    } else {
+                                        th.border_missing
+                                    }))
+                                    .bg(rgb(th.panel_2))
+                                    .child(
+                                        svg()
+                                            .data(icon_data)
+                                            .w(px(20.))
+                                            .h(px(20.))
+                                            .text_color(rgb(icon_color)),
+                                    ),
                             )
-                            .child(div().text_xs().text_color(rgb(th.muted)).child(subtitle)),
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .text_lg()
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(rgb(th.text))
+                                            .child(title),
+                                    )
+                                    .child(
+                                        div().text_xs().text_color(rgb(th.muted)).child(subtitle),
+                                    ),
+                            ),
                     )
                     .child(
                         div()
