@@ -4,7 +4,7 @@ version = "1.4.0"
 edition = "2024"
 description = "Open-source region lock bypass patcher for Antigravity products (Rust + GPUI)"
 license = "GPL-3.0-only"
-repository = "https://github.com/AvenCores/open-antigravity-patcher"
+repository = "https://gitlab.com/avencores/open-antigravity-patcher"
 
 [lib]
 name = "open_ag_patcher"

@@ -102,7 +102,7 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.on_check_updates(cx))),
                     )
                     .child(
-                        button("btn-repo", "GitHub", th.neutral_btn, th.text)
+                        button("btn-repo", "GitLab", th.neutral_btn, th.text)
                             .on_click(cx.listener(|this, _, _, cx| this.on_open_repo(cx))),
                     )
                     .child(

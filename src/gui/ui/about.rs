@@ -296,11 +296,11 @@ impl AppView {
                             )
                             .child(
                                 social_card(
-                                    "social-github",
-                                    icons::GITHUB,
-                                    "GitHub",
+                                    "social-gitlab",
+                                    icons::GITLAB,
+                                    "GitLab",
                                     "open-antigravity-patcher",
-                                    0x24292f,
+                                    0xfc6d26,
                                     th,
                                 )
                                 .on_click(

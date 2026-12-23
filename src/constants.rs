@@ -7,10 +7,13 @@ pub const DOWNLOAD_URL: &str = "https://antigravity.google/download";
 pub const AG_REGISTRY_SUBKEY: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{AA73B3E3-C6C8-45C8-B1DC-4AE56C751432}_is1";
 
-pub const GITHUB_REPO: &str = "AvenCores/open-antigravity-patcher";
-pub const RELEASES_URL: &str = "https://github.com/AvenCores/open-antigravity-patcher/releases";
-pub const ISSUES_URL: &str = "https://github.com/AvenCores/open-antigravity-patcher/issues";
-pub const API_URL: &str =
-    "https://api.github.com/repos/AvenCores/open-antigravity-patcher/releases/latest";
+pub const GITLAB_REPO: &str = "avencores/open-antigravity-patcher";
+pub const REPOSITORY_URL: &str = "https://gitlab.com/avencores/open-antigravity-patcher";
+pub const ISSUES_URL: &str = "https://gitlab.com/avencores/open-antigravity-patcher/-/issues";
+pub const SOURCEFORGE_PROJECT_URL: &str = "https://sourceforge.net/p/open-antigravity-patcher/";
+pub const SOURCEFORGE_FILES_URL: &str =
+    "https://sourceforge.net/projects/open-antigravity-patcher/files/";
+pub const SOURCEFORGE_RSS_URL: &str =
+    "https://sourceforge.net/projects/open-antigravity-patcher/rss?path=/";
+pub const RELEASES_URL: &str = SOURCEFORGE_FILES_URL;
 pub const GOIDA_VPN_URL: &str = "https://github.com/AvenCores/goida-vpn-configs";
-pub const REPOSITORY_URL: &str = "https://github.com/AvenCores/open-antigravity-patcher";

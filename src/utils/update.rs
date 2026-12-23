@@ -1,9 +1,11 @@
 use std::sync::{Mutex, OnceLock};
 
-use serde_json::Value;
+use regex::Regex;
 
 use crate::compare_versions;
-use crate::constants::{API_URL, GOIDA_VPN_URL, ISSUES_URL, RELEASES_URL, VERSION};
+use crate::constants::{
+    GOIDA_VPN_URL, ISSUES_URL, RELEASES_URL, SOURCEFORGE_FILES_URL, SOURCEFORGE_RSS_URL, VERSION,
+};
 use crate::interaction::Interaction;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -39,12 +41,23 @@ pub fn parse_version_parts(v: &str) -> Vec<u64> {
     parts
 }
 
+pub fn parse_latest_sourceforge_version(rss: &str) -> Option<String> {
+    let re = Regex::new(r#"(?i)(?:/files/|CDATA\[/)(v\d[^/"<\s\]]*)"#).ok()?;
+    re.captures_iter(rss)
+        .filter_map(|cap| cap.get(1).map(|m| m.as_str().to_string()))
+        .filter(|tag| !parse_version_parts(tag).is_empty())
+        .max_by(|a, b| compare_versions(a, b))
+}
+
 fn fetch_latest_release(timeout: u64) -> (Option<String>, Option<String>) {
     let agent = match ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(timeout))
         .build()
-        .get(API_URL)
-        .set("Accept", "application/vnd.github.v3+json")
+        .get(SOURCEFORGE_RSS_URL)
+        .set(
+            "Accept",
+            "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
+        )
         .set("User-Agent", &format!("OpenAGPatcher/{VERSION}"))
         .call()
     {
@@ -55,26 +68,16 @@ fn fetch_latest_release(timeout: u64) -> (Option<String>, Option<String>) {
         Ok(b) => b,
         Err(_) => return (None, None),
     };
-    let data: Value = match serde_json::from_str(&body) {
-        Ok(v) => v,
-        Err(_) => return (None, None),
+    let Some(tag) = parse_latest_sourceforge_version(&body) else {
+        return (None, None);
     };
-    let tag = data
-        .get("tag_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    let html_url = data
-        .get("html_url")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    (Some(tag), Some(html_url))
+    let url = format!("{SOURCEFORGE_FILES_URL}{tag}/");
+    (Some(tag), Some(url))
 }
 
 pub fn print_network_error_warning(ui: &dyn Interaction) {
     ui.warn("Could not check for updates (network error).");
-    ui.hint("Recommendation: Turn on VPN to connect to GitHub and check for updates.");
+    ui.hint("Recommendation: Turn on VPN to connect to SourceForge and check for updates.");
     ui.hint(&format!(
         "Free VPN configs: {GOIDA_VPN_URL} (auto-updated V2Ray/VLESS/Hysteria configs by AvenCores)"
     ));
@@ -148,7 +151,7 @@ pub fn handle_patch_failure(ui: &dyn Interaction) {
         ));
     }
     ui.hint(&format!("Issue tracker: {ISSUES_URL}"));
-    if ui.confirm("Would you like to open GitHub to create an issue?") {
+    if ui.confirm("Would you like to open GitLab to create an issue?") {
         open_issues_page(ui);
     }
 }
@@ -156,4 +159,24 @@ pub fn handle_patch_failure(ui: &dyn Interaction) {
 #[allow(dead_code)]
 pub fn versions_equal(a: &str, b: &str) -> bool {
     compare_versions(a, b) == std::cmp::Ordering::Equal
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_latest_sourceforge_version_from_rss() {
+        let rss = r#"
+            <item><title><![CDATA[/V1.3.9/Open_AG_Patcher_Windows_x64.exe]]></title>
+            <link>https://sourceforge.net/projects/open-antigravity-patcher/files/V1.3.9/Open_AG_Patcher_Windows_x64.exe/download</link></item>
+            <item><title><![CDATA[/V1.4.0/Open_AG_Patcher_Windows_x64.exe]]></title>
+            <link>https://sourceforge.net/projects/open-antigravity-patcher/files/V1.4.0/Open_AG_Patcher_Windows_x64.exe/download</link></item>
+            <item><title><![CDATA[/V1.3.10/Open_AG_Patcher_Linux_x64]]></title></item>
+        "#;
+        assert_eq!(
+            parse_latest_sourceforge_version(rss).as_deref(),
+            Some("V1.4.0")
+        );
+    }
 }
