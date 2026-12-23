@@ -1,0 +1,210 @@
+mod about;
+mod cards;
+mod header;
+mod logs;
+mod modals;
+mod widgets;
+
+use gpui::{Context, FontWeight, Render, Window, div, prelude::*, rgb, rgba};
+
+use open_ag_patcher::vscode::discovery::describe_gemini_binary_path;
+
+use crate::gui::app::AppView;
+use crate::gui::models::PathKind;
+use crate::gui::ui::widgets::{button, pill};
+
+impl Render for AppView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.focus_input_next {
+            self.focus_input_next = false;
+            window.focus(&self.input_focus, cx);
+        }
+        let th = self.theme();
+        let ide = self.ide.clone();
+        let manager = self.manager.clone();
+        let agy = self.agy.clone();
+        let vscode = self.vscode.clone();
+        let vscode_agy = self.vscode_agy.clone();
+        let busy_note = if self.busy {
+            self.tr("Working... please wait", "Выполняется... подождите")
+        } else {
+            self.tr("Ready", "Готово")
+        };
+        let set_path_label = self.tr("Set path", "Указать путь");
+        let vscode_agy_status = if vscode_agy.found {
+            if vscode_agy.patched {
+                self.tr("Already patched", "Уже пропатчено")
+            } else {
+                self.tr("Not patched", "Не пропатчено")
+            }
+        } else {
+            self.tr("Not found", "Не найдено")
+        };
+        let vscode_agy_path = if !vscode_agy.found && vscode_agy.path_display == "Not found" {
+            self.tr("Not found", "Не найдено").to_string()
+        } else {
+            vscode_agy.path_display.clone()
+        };
+
+        let left_column = div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(th.muted))
+                            .child(self.tr("TARGETS", "ЦЕЛИ")),
+                    )
+                    .child(pill(
+                        busy_note,
+                        if self.busy { th.yellow } else { th.green },
+                        th.pill_bg,
+                    )),
+            )
+            .child(self.render_card(
+                cx,
+                "Antigravity IDE",
+                self.tr(
+                    "main.js · isGoogleInternal bypass",
+                    "main.js · обход isGoogleInternal",
+                ),
+                ide,
+                0,
+                0,
+                PathKind::Ide,
+            ))
+            .child(self.render_card(
+                cx,
+                "Antigravity 2.0",
+                "language_server · literal patch",
+                manager,
+                1,
+                1,
+                PathKind::Manager,
+            ))
+            .child(self.render_card(
+                cx,
+                "Antigravity CLI (agy)",
+                self.tr(
+                    "agy/agy.exe · eligibility check bypass",
+                    "agy/agy.exe · обход проверки eligibility",
+                ),
+                agy,
+                2,
+                2,
+                PathKind::Agy,
+            ))
+            .child(self.render_card(
+                cx,
+                "Antigravity VS Code Extension",
+                "extension.js + ~/.gemini/bin binary",
+                vscode,
+                3,
+                3,
+                PathKind::VscodeJs,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .p_4()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(rgb(th.border))
+                    .bg(rgb(th.panel))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(th.text))
+                                    .child(self.tr(
+                                        "VS Code downloaded binary (agy)",
+                                        "Загружаемый бинарник VS Code (agy)",
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(if vscode_agy.found {
+                                        th.blue
+                                    } else {
+                                        th.muted
+                                    }))
+                                    .child(vscode_agy_path),
+                            )
+                            .child(div().text_xs().text_color(rgb(th.muted)).child(format!(
+                                "{}: {} · {}",
+                                self.tr("Expected", "Ожидается"),
+                                describe_gemini_binary_path(),
+                                vscode_agy_status
+                            ))),
+                    )
+                    .child(
+                        button("vsagy-path", set_path_label, th.dark_btn, th.text).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.open_custom_path(PathKind::VscodeAgy, cx);
+                            }),
+                        ),
+                    ),
+            );
+
+        let logs_panel = self.render_logs_panel(cx);
+        let footer = self.render_footer();
+
+        let modal_element = self.render_modal(cx);
+
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(th.bg))
+            .text_color(rgb(th.text))
+            .child(self.render_header(cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_4()
+                    .p_5()
+                    .child(
+                        div()
+                            .id("left-scroll")
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_scroll()
+                            .pr_2()
+                            .child(left_column),
+                    )
+                    .child(logs_panel),
+            )
+            .child(footer)
+            .children(modal_element.map(|modal| {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(rgba(th.overlay))
+                    .occlude()
+                    .child(modal)
+            }))
+    }
+}

@@ -79,7 +79,7 @@ build-macos:
     - cargo build --release --target aarch64-apple-darwin
     - cargo build --release --target x86_64-apple-darwin
     - lipo -create target/aarch64-apple-darwin/release/open-ag-patcher target/x86_64-apple-darwin/release/open-ag-patcher -output Open_AG_Patcher_macOS
-    - lipo -verify_arch x86_64 arm64 Open_AG_Patcher_macOS
+    - lipo Open_AG_Patcher_macOS -verify_arch x86_64 arm64
   artifacts:
     name: rust-macos-universal2
     paths:

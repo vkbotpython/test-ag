@@ -1,0 +1,102 @@
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ThemeKind {
+    Dark,
+    Light,
+}
+
+#[derive(Clone, Copy)]
+pub struct Theme {
+    pub bg: u32,
+    pub panel: u32,
+    pub panel_2: u32,
+    pub border: u32,
+    pub border_missing: u32,
+    pub text: u32,
+    pub muted: u32,
+    pub green: u32,
+    pub blue: u32,
+    pub yellow: u32,
+    pub red: u32,
+    pub input_bg: u32,
+    pub pill_bg: u32,
+    pub green_soft: u32,
+    pub neutral_btn: u32,
+    pub dark_btn: u32,
+    pub warn_btn: u32,
+    pub on_accent: u32,
+    pub hover_bg: u32,
+    pub card_hover: u32,
+    pub donate_bg: u32,
+    pub donate_border: u32,
+    pub overlay: u32,
+}
+
+const DARK_THEME: Theme = Theme {
+    bg: 0x0b0f17,
+    panel: 0x121826,
+    panel_2: 0x171f30,
+    border: 0x263149,
+    border_missing: 0x3a2430,
+    text: 0xe5e7eb,
+    muted: 0x94a3b8,
+    green: 0x30d158,
+    blue: 0x38bdf8,
+    yellow: 0xfacc15,
+    red: 0xf87171,
+    input_bg: 0x0f1624,
+    pill_bg: 0x1b2233,
+    green_soft: 0x12291a,
+    neutral_btn: 0x334155,
+    dark_btn: 0x1e293b,
+    warn_btn: 0x4b3f1a,
+    on_accent: 0x0b0f17,
+    hover_bg: 0x1a2335,
+    card_hover: 0x1a263b,
+    donate_bg: 0x0f1f1a,
+    donate_border: 0x1f5f3a,
+    overlay: 0x000000cc,
+};
+
+const LIGHT_THEME: Theme = Theme {
+    bg: 0xf1f5fa,
+    panel: 0xffffff,
+    panel_2: 0xffffff,
+    border: 0xd6dfec,
+    border_missing: 0xf1c4cd,
+    text: 0x0f172a,
+    muted: 0x5b6b82,
+    green: 0x16a34a,
+    blue: 0x0284c7,
+    yellow: 0xb45309,
+    red: 0xdc2626,
+    input_bg: 0xf8fafc,
+    pill_bg: 0xeaf0f8,
+    green_soft: 0xdcfce7,
+    neutral_btn: 0xe2e8f0,
+    dark_btn: 0xedf2f8,
+    warn_btn: 0xfef3c7,
+    on_accent: 0xffffff,
+    hover_bg: 0xeef3f9,
+    card_hover: 0xf8fafc,
+    donate_bg: 0xf0fdf4,
+    donate_border: 0x86efac,
+    overlay: 0x0f172a99,
+};
+
+impl ThemeKind {
+    pub fn theme(self) -> Theme {
+        match self {
+            ThemeKind::Dark => DARK_THEME,
+            ThemeKind::Light => LIGHT_THEME,
+        }
+    }
+}
+
+impl ThemeKind {
+    pub fn toggled(self) -> Self {
+        match self {
+            ThemeKind::Dark => ThemeKind::Light,
+            ThemeKind::Light => ThemeKind::Dark,
+        }
+    }
+}
