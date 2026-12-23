@@ -9,7 +9,7 @@ use crate::gui::ui::widgets::button;
 impl AppView {
     pub(crate) fn render_logs_panel(&self, cx: &mut Context<Self>) -> Div {
         let th = self.theme();
-        let clear_label = self.tr("Clear", "????????");
+        let clear_label = self.tr("Clear", "Очистить");
         let logs_panel = div()
             .flex()
             .flex_col()
