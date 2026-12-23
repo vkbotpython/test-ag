@@ -28,7 +28,30 @@ use crate::gui::constants::CARD_NUMBER_DIGITS;
 use crate::gui::i18n::Lang;
 use crate::gui::models::{LogEntry, Modal, PathKind, TargetCard};
 use crate::gui::settings::{load_settings, save_settings};
-use crate::gui::theme::{Theme, ThemeKind};
+use crate::gui::theme::{Theme, ThemeKind, lerp_theme};
+
+const THEME_ANIM_SECS: f32 = 0.34;
+const BOOT_ANIM_SECS: f32 = 0.42;
+const LANG_FADE_OUT_SECS: f32 = 0.10;
+const LANG_FADE_IN_SECS: f32 = 0.20;
+const FRAME_MS: u64 = 16;
+
+fn ease_out_cubic(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    let inv = 1.0 - t;
+    1.0 - inv * inv * inv
+}
+
+struct ThemeTransition {
+    from: Theme,
+    started: Instant,
+}
+
+struct LangTransition {
+    target: Lang,
+    started: Instant,
+    swapped: bool,
+}
 
 enum WorkerEvent {
     Log(LogLevel, String),
@@ -112,6 +135,11 @@ pub struct AppView {
     pub(crate) theme_kind: ThemeKind,
     pub(crate) about_copied: bool,
     pub(crate) copy_generation: u64,
+    pub(crate) modal_seq: u64,
+    theme_transition: Option<ThemeTransition>,
+    theme_generation: u64,
+    lang_transition: Option<LangTransition>,
+    lang_generation: u64,
 }
 
 impl AppView {
@@ -120,20 +148,202 @@ impl AppView {
     }
 
     pub(crate) fn theme(&self) -> Theme {
-        self.theme_kind.theme()
+        let target = self.theme_kind.theme();
+        if let Some(transition) = &self.theme_transition {
+            let t = (transition.started.elapsed().as_secs_f32() / THEME_ANIM_SECS).clamp(0.0, 1.0);
+            if t < 1.0 {
+                return lerp_theme(transition.from, target, ease_out_cubic(t));
+            }
+        }
+        target
+    }
+
+    /// Combined opacity for the main window content: startup fade-in multiplied
+    /// by the language-switch crossfade.
+    pub(crate) fn content_opacity(&self) -> f32 {
+        let boot_t =
+            (self.started_at.elapsed().as_secs_f32() / BOOT_ANIM_SECS).clamp(0.0, 1.0);
+        let boot = ease_out_cubic(boot_t);
+        let lang = if let Some(transition) = &self.lang_transition {
+            let elapsed = transition.started.elapsed().as_secs_f32();
+            if elapsed < LANG_FADE_OUT_SECS {
+                let t = (elapsed / LANG_FADE_OUT_SECS).clamp(0.0, 1.0);
+                1.0 - t * t
+            } else if elapsed < LANG_FADE_OUT_SECS + LANG_FADE_IN_SECS {
+                let t =
+                    ((elapsed - LANG_FADE_OUT_SECS) / LANG_FADE_IN_SECS).clamp(0.0, 1.0);
+                ease_out_cubic(t)
+            } else {
+                1.0
+            }
+        } else {
+            1.0
+        };
+        (boot * lang).clamp(0.0, 1.0)
+    }
+
+    /// Vertical slide (in pixels) paired with [`Self::content_opacity`].
+    pub(crate) fn content_shift(&self) -> f32 {
+        let boot_t =
+            (self.started_at.elapsed().as_secs_f32() / BOOT_ANIM_SECS).clamp(0.0, 1.0);
+        let mut shift = (1.0 - ease_out_cubic(boot_t)) * 10.0;
+        if let Some(transition) = &self.lang_transition {
+            let elapsed = transition.started.elapsed().as_secs_f32();
+            if elapsed < LANG_FADE_OUT_SECS {
+                let t = (elapsed / LANG_FADE_OUT_SECS).clamp(0.0, 1.0);
+                shift -= t * t * 4.0;
+            } else if elapsed < LANG_FADE_OUT_SECS + LANG_FADE_IN_SECS {
+                let t =
+                    ((elapsed - LANG_FADE_OUT_SECS) / LANG_FADE_IN_SECS).clamp(0.0, 1.0);
+                shift += (1.0 - ease_out_cubic(t)) * 7.0;
+            }
+        }
+        shift
+    }
+
+    fn start_boot_animation(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let total = Duration::from_secs_f32(BOOT_ANIM_SECS);
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(FRAME_MS))
+                    .await;
+                let mut done = false;
+                let ok = this.update(cx, |this, cx| {
+                    if this.started_at.elapsed() >= total {
+                        done = true;
+                    }
+                    cx.notify();
+                });
+                if done || ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn set_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
-        if self.lang != lang {
+        if self.lang == lang {
+            if self
+                .lang_transition
+                .as_ref()
+                .is_some_and(|t| t.target != lang)
+            {
+                self.lang_transition = None;
+                self.lang_generation = self.lang_generation.wrapping_add(1);
+                cx.notify();
+            }
+            return;
+        }
+        if self
+            .lang_transition
+            .as_ref()
+            .is_some_and(|t| t.target == lang)
+        {
+            return;
+        }
+        if cx.reduce_motion() {
+            self.lang_transition = None;
+            self.lang_generation = self.lang_generation.wrapping_add(1);
             self.lang = lang;
             save_settings(self.lang, self.theme_kind);
             cx.notify();
+            return;
         }
+        self.lang_transition = Some(LangTransition {
+            target: lang,
+            started: Instant::now(),
+            swapped: false,
+        });
+        self.lang_generation = self.lang_generation.wrapping_add(1);
+        let generation = self.lang_generation;
+        cx.spawn(async move |this, cx| {
+            let total = Duration::from_secs_f32(LANG_FADE_OUT_SECS + LANG_FADE_IN_SECS);
+            let swap_at = Duration::from_secs_f32(LANG_FADE_OUT_SECS);
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(FRAME_MS))
+                    .await;
+                let mut done = false;
+                let ok = this.update(cx, |this, cx| {
+                    if this.lang_generation != generation {
+                        done = true;
+                        return;
+                    }
+                    let Some(transition) = this.lang_transition.as_mut() else {
+                        done = true;
+                        return;
+                    };
+                    let elapsed = transition.started.elapsed();
+                    let target = transition.target;
+                    let mut swapped_now = false;
+                    if !transition.swapped && elapsed >= swap_at {
+                        transition.swapped = true;
+                        swapped_now = true;
+                    }
+                    if swapped_now {
+                        this.lang = target;
+                        save_settings(this.lang, this.theme_kind);
+                    }
+                    if elapsed >= total {
+                        this.lang_transition = None;
+                        done = true;
+                    }
+                    cx.notify();
+                });
+                if done || ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.notify();
     }
 
     pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+        let from = self.theme();
         self.theme_kind = self.theme_kind.toggled();
         save_settings(self.lang, self.theme_kind);
+        self.theme_generation = self.theme_generation.wrapping_add(1);
+        let generation = self.theme_generation;
+        if cx.reduce_motion() {
+            self.theme_transition = None;
+            cx.notify();
+            return;
+        }
+        self.theme_transition = Some(ThemeTransition {
+            from,
+            started: Instant::now(),
+        });
+        cx.spawn(async move |this, cx| {
+            let total = Duration::from_secs_f32(THEME_ANIM_SECS);
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(FRAME_MS))
+                    .await;
+                let mut done = false;
+                let ok = this.update(cx, |this, cx| {
+                    if this.theme_generation != generation {
+                        done = true;
+                        return;
+                    }
+                    if this
+                        .theme_transition
+                        .as_ref()
+                        .is_some_and(|transition| transition.started.elapsed() >= total)
+                    {
+                        this.theme_transition = None;
+                        done = true;
+                    }
+                    cx.notify();
+                });
+                if done || ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         cx.notify();
     }
 
@@ -249,6 +459,11 @@ impl AppView {
             theme_kind,
             about_copied: false,
             copy_generation: 0,
+            modal_seq: 0,
+            theme_transition: None,
+            theme_generation: 0,
+            lang_transition: None,
+            lang_generation: 0,
         };
         view.push_log(
             LogLevel::Info,
@@ -266,6 +481,7 @@ impl AppView {
             );
         }
         view.start_update_check(cx, true);
+        view.start_boot_animation(cx);
         window.focus(&view.input_focus, cx);
         view
     }
@@ -332,6 +548,7 @@ impl AppView {
             WorkerEvent::Log(level, text) => self.push_log(level, &text),
             WorkerEvent::Confirm { question, reply } => {
                 self.modal = Some(Modal::Confirm { question, reply });
+                self.modal_seq = self.modal_seq.wrapping_add(1);
             }
             WorkerEvent::Captcha { message, reply } => {
                 let (question, expected) = generate_math_captcha();
@@ -343,6 +560,7 @@ impl AppView {
                     error: None,
                     reply,
                 });
+                self.modal_seq = self.modal_seq.wrapping_add(1);
                 self.focus_input_next = true;
             }
             WorkerEvent::Finished { report } => {
@@ -557,7 +775,14 @@ impl AppView {
             input: String::new(),
             error: None,
         });
+        self.modal_seq = self.modal_seq.wrapping_add(1);
         self.focus_input_next = true;
+        cx.notify();
+    }
+
+    pub(crate) fn open_about(&mut self, cx: &mut Context<Self>) {
+        self.modal = Some(Modal::About);
+        self.modal_seq = self.modal_seq.wrapping_add(1);
         cx.notify();
     }
 
@@ -696,8 +921,11 @@ impl AppView {
         let modifiers = event.keystroke.modifiers;
         match key {
             "escape" => {
-                if let Some(Modal::Captcha { reply, .. }) = self.modal.take() {
-                    let _ = reply.send_blocking(false);
+                match self.modal.take() {
+                    Some(Modal::Captcha { reply, .. }) | Some(Modal::Confirm { reply, .. }) => {
+                        let _ = reply.send_blocking(false);
+                    }
+                    _ => {}
                 }
                 cx.notify();
             }

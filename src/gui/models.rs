@@ -3,6 +3,7 @@ use async_channel::Sender;
 use open_ag_patcher::interaction::LogLevel;
 
 use crate::gui::i18n::Lang;
+use crate::gui::icons;
 
 #[derive(Clone)]
 pub struct TargetCard {
@@ -44,6 +45,46 @@ impl PathKind {
             PathKind::Agy => "Antigravity CLI",
             PathKind::VscodeJs => "VS Code extension.js",
             PathKind::VscodeAgy => "VS Code agy binary",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            PathKind::Ide => 0,
+            PathKind::Manager => 1,
+            PathKind::Agy => 2,
+            PathKind::VscodeJs => 3,
+            PathKind::VscodeAgy => 4,
+        }
+    }
+
+    pub fn tab_label(self) -> &'static str {
+        match self {
+            PathKind::Ide => "Antigravity IDE",
+            PathKind::Manager => "Antigravity 2.0",
+            PathKind::Agy => "Antigravity CLI",
+            PathKind::VscodeJs => "VS Code JS",
+            PathKind::VscodeAgy => "VS Code agy",
+        }
+    }
+
+    pub fn tab_hint(self) -> &'static str {
+        match self {
+            PathKind::Ide => "main.js",
+            PathKind::Manager => "language_server",
+            PathKind::Agy => "agy / agy.exe",
+            PathKind::VscodeJs => "extension.js",
+            PathKind::VscodeAgy => "agy binary",
+        }
+    }
+
+    pub fn icon(self) -> &'static [u8] {
+        match self {
+            PathKind::Ide => icons::CODE,
+            PathKind::Manager => icons::MEMORY,
+            PathKind::Agy => icons::TERMINAL,
+            PathKind::VscodeJs => icons::EXTENSION,
+            PathKind::VscodeAgy => icons::DOWNLOAD,
         }
     }
 

@@ -6,7 +6,6 @@ use open_ag_patcher::utils::update::UpdateResult;
 use crate::gui::app::AppView;
 use crate::gui::i18n::Lang;
 use crate::gui::icons;
-use crate::gui::models::Modal;
 use crate::gui::theme::ThemeKind;
 use crate::gui::ui::widgets::{button, icon_button, lang_button, pill};
 
@@ -106,12 +105,8 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.on_open_repo(cx))),
                     )
                     .child(
-                        button("btn-about", about_label, th.neutral_btn, th.text).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.modal = Some(Modal::About);
-                                cx.notify();
-                            }),
-                        ),
+                        button("btn-about", about_label, th.neutral_btn, th.text)
+                            .on_click(cx.listener(|this, _, _, cx| this.open_about(cx))),
                     )
                     .child(
                         div()

@@ -5,7 +5,10 @@ mod logs;
 mod modals;
 mod widgets;
 
-use gpui::{Context, FontWeight, Render, Window, div, prelude::*, px, rgb, rgba, svg};
+use gpui::{
+    Animation, AnimationExt, Context, FontWeight, Render, SharedString, Window, div, prelude::*,
+    px, rgb, rgba, svg,
+};
 
 use open_ag_patcher::vscode::discovery::describe_gemini_binary_path;
 
@@ -204,14 +207,18 @@ impl Render for AppView {
         let footer = self.render_footer();
 
         let modal_element = self.render_modal(cx);
+        let modal_seq = self.modal_seq;
+        let content_opacity = self.content_opacity();
+        let content_shift = self.content_shift();
 
-        div()
-            .relative()
-            .size_full()
+        let content = div()
             .flex()
             .flex_col()
-            .bg(rgb(th.bg))
-            .text_color(rgb(th.text))
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .top(px(content_shift))
+            .opacity(content_opacity)
             .child(self.render_header(cx))
             .child(
                 div()
@@ -231,8 +238,23 @@ impl Render for AppView {
                     )
                     .child(logs_panel),
             )
-            .child(footer)
+            .child(footer);
+
+        div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(th.bg))
+            .text_color(rgb(th.text))
+            .child(content)
             .children(modal_element.map(|modal| {
+                let card = modal.with_animation(
+                    SharedString::from(format!("modal-card-{modal_seq}")),
+                    Animation::new(std::time::Duration::from_millis(260))
+                        .with_easing(gpui::ease_out_quint()),
+                    |el, t| el.opacity(t).mt(px((1.0 - t) * 22.0)),
+                );
                 div()
                     .absolute()
                     .inset_0()
@@ -241,7 +263,13 @@ impl Render for AppView {
                     .justify_center()
                     .bg(rgba(th.overlay))
                     .occlude()
-                    .child(modal)
+                    .child(card)
+                    .with_animation(
+                        SharedString::from(format!("modal-overlay-{modal_seq}")),
+                        Animation::new(std::time::Duration::from_millis(220))
+                            .with_easing(gpui::ease_out_quint()),
+                        |el, t| el.opacity(t),
+                    )
             }))
     }
 }
