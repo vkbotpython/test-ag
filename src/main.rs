@@ -1,6 +1,7 @@
 ﻿#![cfg_attr(target_family = "wasm", no_main)]
 
 mod cli;
+mod cli_ui;
 mod gui;
 
 use std::panic::{self, AssertUnwindSafe};

@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="https://i.ibb.co/wN1NLgbw/Open-AG-Patcher-Windows-x64-z-SWuen-O0j-Z.png" alt="Интерфейс Open AG Patcher">
+  <img src="https://i.ibb.co/RGfKLnTj/image.png" alt="Интерфейс Open AG Patcher">
 </p>
 
 Опенсорс патчер для Antigravity 2.0, Antigravity IDE, Antigravity CLI и расширения Google Antigravity для VS Code: снимает регионные ограничения без VPN и смены региона аккаунта Google. Опенсурс аналог утилиты [Antigravity IDE в России без VPN и смены региона аккаунта Google](https://github.com/confeden/Antigravity).
@@ -375,6 +375,10 @@ Trajectory ID: d3ee4302-4213-40f9-9ac5-42e83e38a5ce
 
 ### Консольный режим и CLI
 
+<p align="center">
+  <img src="https://i.ibb.co/0RhZygFP/Windows-Terminal-O6dca2-ZYHR.png" alt="CLI-версия Open AG Patcher">
+</p>
+
 Помимо GUI доступен полноценный CLI (при недоступном GUI/OpenGL или в headless-сессии автоматически открывается интерактивное консольное меню):
 
 ```bash
@@ -388,6 +392,8 @@ open-ag-patcher support                        # открыть чат подд�
 open-ag-patcher --cli                          # интерактивное консольное меню
 open-ag-patcher gui                            # явно открыть GUI
 ```
+
+Интерактивное меню (`--cli` / `menu`) повторяет консольный интерфейс оригинальной Python-версии: рамка-баннер, сводка по целям (`Target` / `Status` / `Patch` / `Version` / `Size`), секции **PATCH** / **RESTORE** / **TOOLS**, окно «О программе», выбор пользовательского пути, подтверждения и капча, а также дополнительные инструменты (`verify`, Google Flow, применение/откат всех целей, смена языка RU/EN, чат поддержки).
 
 Флаги:
 

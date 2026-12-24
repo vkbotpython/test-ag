@@ -1,30 +1,31 @@
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
-use open_ag_patcher::constants::VERSION;
+use open_ag_patcher::constants::{DOWNLOAD_URL, REPOSITORY_URL, VERSION};
 use open_ag_patcher::flow_ext;
 use open_ag_patcher::ide::discovery::{
-    absolutize, check_ag_version, clean_path, expand_path, find_install_root, find_main_js,
+    absolutize, clean_path, expand_path, find_install_root, find_main_js, resolve_target_path,
 };
 use open_ag_patcher::ide::patcher as ide_patcher;
 use open_ag_patcher::interaction::{Interaction, LogKey, LogLevel};
-use open_ag_patcher::manager::discovery::{
-    find_manager_binary, get_antigravity_version, resolve_manager_path,
-};
+use open_ag_patcher::manager::discovery::{find_manager_binary, resolve_manager_path};
 use open_ag_patcher::manager::patcher as manager_patcher;
 use open_ag_patcher::net;
-use open_ag_patcher::utils::literal::get_status;
+use open_ag_patcher::utils::update::check_for_updates;
 use open_ag_patcher::vscode::discovery::{
-    find_extension_js, find_gemini_antigravity_binary, resolve_extension_path,
+    describe_gemini_binary_path, find_extension_js, find_gemini_antigravity_binary,
+    resolve_extension_path,
 };
 use open_ag_patcher::vscode::patcher as vscode_patcher;
 
-use crate::gui::i18n::Lang;
+use crate::cli_ui::{
+    self, CliTargets, COLOR_CYAN, COLOR_GREEN, COLOR_RED, COLOR_YELLOW,
+};
+use crate::gui::i18n::{Lang, Text};
 use crate::gui::settings::{SavedPaths, load_settings, save_paths};
 
 pub const SUPPORT_URL: &str = "https://t.me/avencoreschat";
@@ -386,15 +387,6 @@ fn kind_title(kind: TargetKind) -> &'static str {
     }
 }
 
-fn backup_path_for(kind: TargetKind, path: &Path) -> PathBuf {
-    let ext = match kind {
-        TargetKind::Ide => ".bak",
-        TargetKind::Manager | TargetKind::Agy | TargetKind::VscodeAgy => ".agybak",
-        TargetKind::VscodeJs => ".vscodebak",
-    };
-    PathBuf::from(format!("{}{}", path.display(), ext))
-}
-
 fn push_unique(out: &mut Vec<Target>, target: Target) {
     if target
         .path
@@ -588,116 +580,265 @@ fn discover_targets(extra_paths: &[PathBuf]) -> Vec<Target> {
 
 struct CliInteraction {
     lang: Lang,
+    interactive: bool,
 }
 
 impl Interaction for CliInteraction {
-    fn log(&self, _level: LogLevel, message: &str) {
-        println!("{message}");
-        let _ = io::stdout().flush();
+    fn log(&self, level: LogLevel, message: &str) {
+        cli_ui::print_raw_log(level, message);
     }
 
     fn log_key(&self, level: LogLevel, key: LogKey, args: Vec<String>) {
-        println!("{}", self.lang.log_line(level, key, &args));
-        let _ = io::stdout().flush();
+        cli_ui::print_log_key(self.lang, level, key, &args);
     }
 
-    fn confirm(&self, _question: &str) -> bool {
-        // CLI commands are intentionally non-interactive; explicit user intent
-        // is expressed by running `apply` / `revert`.
-        true
+    fn confirm(&self, question: &str) -> bool {
+        if self.interactive {
+            cli_ui::confirmed(self.lang, question)
+        } else {
+            // CLI commands are intentionally non-interactive; explicit user intent
+            // is expressed by running `apply` / `revert`.
+            true
+        }
     }
 
-    fn confirm_with_captcha(&self, _message: &str) -> bool {
-        true
+    fn confirm_with_captcha(&self, message: &str) -> bool {
+        if self.interactive {
+            cli_ui::captcha_prompt(self.lang, message)
+        } else {
+            true
+        }
     }
 }
 
-fn cmd_status(extra_paths: &[PathBuf], lang: Lang) {
-    let targets = discover_targets(extra_paths);
-    println!(
-        "=== {} (v{VERSION}) ===",
-        t(lang, "Статус Open AG Patcher", "Open AG Patcher status")
-    );
-    if targets.is_empty() {
-        println!(
-            "  {}",
-            t(lang, "Цели Antigravity не найдены.", "No Antigravity targets found.")
-        );
+fn set_cli_target(targets: &mut CliTargets, kind: TargetKind, path: PathBuf) {
+    match kind {
+        TargetKind::Ide => targets.ide = Some(path),
+        TargetKind::Manager => targets.manager = Some(path),
+        TargetKind::Agy => targets.agy = Some(path),
+        TargetKind::VscodeJs => targets.vscode = Some(path),
+        TargetKind::VscodeAgy => targets.vscode_agy = Some(path),
     }
-    for target in &targets {
-        println!("  {}: {}", kind_title(target.kind), target.path.display());
-        let patched = match target.kind {
-            TargetKind::Ide => match fs::read_to_string(&target.path) {
-                Ok(content) => Some(ide_patcher::is_already_patched(&content)),
-                Err(e) => {
-                    println!(
-                        "    {}: {e}",
-                        t(lang, "ошибка чтения", "read error")
-                    );
-                    None
-                }
-            },
-            TargetKind::VscodeJs => match fs::read_to_string(&target.path) {
-                Ok(content) => Some(vscode_patcher::is_already_patched(&content)),
-                Err(e) => {
-                    println!(
-                        "    {}: {e}",
-                        t(lang, "ошибка чтения", "read error")
-                    );
-                    None
-                }
-            },
-            TargetKind::Manager | TargetKind::Agy | TargetKind::VscodeAgy => {
-                let (status, _) = get_status(&target.path);
-                match status {
-                    "patched" => Some(true),
-                    "unpatched" => Some(false),
-                    _ => None,
-                }
-            }
-        };
-        match patched {
-            Some(true) => println!(
-                "    {}: {}",
-                t(lang, "Статус", "Status"),
-                t(lang, "ПРОПАТЧЕНО", "PATCHED")
-            ),
-            Some(false) => println!(
-                "    {}: {}",
-                t(lang, "Статус", "Status"),
-                t(lang, "НЕ ПРОПАТЧЕНО", "NOT PATCHED")
-            ),
-            None => println!(
-                "    {}: {}",
-                t(lang, "Статус", "Status"),
-                t(lang, "НЕИЗВЕСТНО", "UNKNOWN")
-            ),
+}
+
+fn explicit_inputs(parsed: &ParsedArgs) -> Vec<String> {
+    if !parsed.paths.is_empty() {
+        parsed
+            .paths
+            .iter()
+            .map(|p| p.to_string_lossy().to_string())
+            .collect()
+    } else if let Some(arg) = &parsed.initial_arg {
+        vec![arg.clone()]
+    } else {
+        Vec::new()
+    }
+}
+
+fn discover_ui_targets(explicit: &[String], lang: Lang, include_saved: bool) -> (CliTargets, bool) {
+    let saved = if include_saved {
+        load_settings().paths
+    } else {
+        SavedPaths::default()
+    };
+    let mut targets = CliTargets::default();
+
+    for raw in explicit {
+        let path = normalize_cli_path(raw);
+        if path.as_os_str().is_empty() || !path.exists() {
+            cli_ui::err(&format!(
+                "{}: {}",
+                cli_ui::t(
+                    lang,
+                    "Указанный путь не существует или некорректен",
+                    "Provided path does not exist or invalid"
+                ),
+                raw
+            ));
+            continue;
         }
-        if target.kind == TargetKind::Ide {
-            let (_, version) = check_ag_version(&target.path);
-            if let Some(v) = version {
-                println!("    {}: {v}", t(lang, "Версия", "Version"));
-            }
-        } else if target.kind == TargetKind::Manager {
-            if let Some(v) = get_antigravity_version(&target.path) {
-                println!("    {}: {v}", t(lang, "Версия", "Version"));
-            }
+        let found = targets_from_explicit_path(&path);
+        if found.is_empty() {
+            cli_ui::err(&format!(
+                "{}: {}",
+                cli_ui::t(
+                    lang,
+                    "Указанный путь не существует или некорректен",
+                    "Provided path does not exist or invalid"
+                ),
+                raw
+            ));
+            continue;
         }
-        let backup = backup_path_for(target.kind, &target.path);
-        println!(
-            "    {}: {} ({})",
-            t(lang, "Резервная копия", "Backup"),
-            backup.display(),
-            if backup.exists() {
-                t(lang, "есть", "present")
-            } else {
-                t(lang, "нет", "missing")
-            }
-        );
+        for target in found {
+            set_cli_target(&mut targets, target.kind, target.path);
+        }
     }
 
+    if include_saved {
+        targets.ide = targets
+            .ide
+            .or_else(|| saved.main_js.clone().filter(|p| p.is_file()));
+        targets.manager = targets
+            .manager
+            .or_else(|| saved.manager.clone().filter(|p| p.is_file()));
+        targets.agy = targets
+            .agy
+            .or_else(|| saved.agy.clone().filter(|p| p.is_file()));
+        targets.vscode = targets
+            .vscode
+            .or_else(|| saved.vscode.clone().filter(|p| p.is_file()));
+        targets.vscode_agy = targets
+            .vscode_agy
+            .or_else(|| saved.vscode_agy.clone().filter(|p| p.is_file()));
+    }
+
+    let mut searched = false;
+
+    if include_saved && !targets.primary_found() {
+        if let Ok(cwd) = std::env::current_dir() {
+            let local = cwd.join("main.js");
+            if local.is_file() {
+                targets.ide = Some(local);
+            }
+        }
+    }
+
+    if include_saved && !targets.primary_found() {
+        searched = true;
+        if let Some(root) = find_install_root() {
+            targets.ide = find_main_js(&root);
+        }
+        targets.manager = find_manager_binary();
+        targets.agy = find_agy_binary();
+    }
+
+    if include_saved {
+        // VS Code extension and its downloaded binary are discovered even when
+        // the main targets were provided explicitly.
+        if targets.vscode.is_none() {
+            targets.vscode = find_extension_js();
+        }
+        if targets.vscode_agy.is_none() {
+            targets.vscode_agy = find_gemini_antigravity_binary();
+        }
+    }
+
+    (targets, searched)
+}
+
+fn cli_targets_to_list(targets: &CliTargets) -> Vec<Target> {
+    let mut out = Vec::new();
+    if let Some(path) = &targets.ide {
+        if path.is_file() {
+            push_unique(
+                &mut out,
+                Target {
+                    kind: TargetKind::Ide,
+                    path: path.clone(),
+                },
+            );
+        }
+    }
+    if let Some(path) = &targets.manager {
+        if path.is_file() {
+            push_unique(
+                &mut out,
+                Target {
+                    kind: TargetKind::Manager,
+                    path: path.clone(),
+                },
+            );
+        }
+    }
+    if let Some(path) = &targets.agy {
+        if path.is_file() {
+            push_unique(
+                &mut out,
+                Target {
+                    kind: TargetKind::Agy,
+                    path: path.clone(),
+                },
+            );
+        }
+    }
+    if let Some(path) = &targets.vscode {
+        if path.is_file() {
+            push_unique(
+                &mut out,
+                Target {
+                    kind: TargetKind::VscodeJs,
+                    path: path.clone(),
+                },
+            );
+        }
+    }
+    if let Some(path) = &targets.vscode_agy {
+        if path.is_file() {
+            push_unique(
+                &mut out,
+                Target {
+                    kind: TargetKind::VscodeAgy,
+                    path: path.clone(),
+                },
+            );
+        }
+    }
+    out
+}
+
+fn persist_cli_targets(targets: &CliTargets) {
+    save_paths(&SavedPaths {
+        main_js: targets.ide.clone(),
+        manager: targets.manager.clone(),
+        agy: targets.agy.clone(),
+        vscode: targets.vscode.clone(),
+        vscode_agy: targets.vscode_agy.clone(),
+    });
+}
+
+fn resolve_ide_path(raw: &str) -> Option<PathBuf> {
+    let resolved = resolve_target_path(raw)?;
+    let path = if resolved.is_dir() {
+        find_main_js(&resolved)?
+    } else {
+        resolved
+    };
+    if path.is_file() && path.ends_with("main.js") {
+        Some(path)
+    } else {
+        None
+    }
+}
+
+fn resolve_any_target(raw: &str) -> Option<(TargetKind, PathBuf)> {
+    if let Some(path) = resolve_ide_path(raw) {
+        return Some((TargetKind::Ide, path));
+    }
+    if let Some(path) = resolve_manager_path(raw) {
+        if path.is_file() {
+            return Some((TargetKind::Manager, path));
+        }
+    }
+    if let Some(path) = resolve_agy_path(raw) {
+        if path.is_file() {
+            return Some((TargetKind::Agy, path));
+        }
+    }
+    None
+}
+
+fn cmd_status(extra_paths: &[PathBuf], lang: Lang) {
+    let explicit: Vec<String> = extra_paths
+        .iter()
+        .map(|p| p.to_string_lossy().to_string())
+        .collect();
+    let (targets, searched) =
+        discover_ui_targets(&explicit, lang, extra_paths.is_empty());
+    cli_ui::print_banner();
+    cli_ui::print_target_info(lang, &targets, searched);
     println!();
-    println!("=== {} ===", t(lang, "DNS", "DNS"));
+    cli_ui::print_menu_section(t(lang, "DNS", "DNS"));
     for host in net::GATE_HOSTS
         .iter()
         .chain(std::iter::once(&net::AUTH_HOST))
@@ -719,8 +860,7 @@ fn cmd_status(extra_paths: &[PathBuf], lang: Lang) {
     }
 }
 
-fn cmd_apply(extra_paths: &[PathBuf], skip_node: bool, lang: Lang) {
-    let targets = discover_targets(extra_paths);
+fn apply_target_list(targets: &[Target], skip_node: bool, lang: Lang, interactive: bool) {
     if targets.is_empty() {
         println!(
             "{}",
@@ -728,7 +868,7 @@ fn cmd_apply(extra_paths: &[PathBuf], skip_node: bool, lang: Lang) {
         );
         return;
     }
-    let ui = CliInteraction { lang };
+    let ui = CliInteraction { lang, interactive };
     let mut seen: HashSet<PathBuf> = HashSet::new();
     for target in targets {
         let key = fs::canonicalize(&target.path).unwrap_or_else(|_| target.path.clone());
@@ -736,19 +876,18 @@ fn cmd_apply(extra_paths: &[PathBuf], skip_node: bool, lang: Lang) {
             continue;
         }
         println!("--- {} ---", kind_title(target.kind));
-        match target.kind {
+        let report = match target.kind {
             TargetKind::Ide => {
-                let _ = ide_patcher::do_patch_with_options(&target.path, &ui, skip_node);
+                ide_patcher::do_patch_with_options(&target.path, &ui, skip_node)
             }
-            TargetKind::Manager => {
-                let _ = manager_patcher::do_patch_manager(&target.path, &ui);
-            }
+            TargetKind::Manager => manager_patcher::do_patch_manager(&target.path, &ui),
             TargetKind::Agy | TargetKind::VscodeAgy => {
-                let _ = agy_patcher::do_patch_agy(&target.path, &ui);
+                agy_patcher::do_patch_agy(&target.path, &ui)
             }
-            TargetKind::VscodeJs => {
-                let _ = vscode_patcher::do_patch_vscode(&target.path, &ui);
-            }
+            TargetKind::VscodeJs => vscode_patcher::do_patch_vscode(&target.path, &ui),
+        };
+        if let Some(report) = report {
+            cli_ui::print_report_panel(lang, &report);
         }
     }
     println!(
@@ -761,8 +900,7 @@ fn cmd_apply(extra_paths: &[PathBuf], skip_node: bool, lang: Lang) {
     );
 }
 
-fn cmd_revert(extra_paths: &[PathBuf], lang: Lang) {
-    let targets = discover_targets(extra_paths);
+fn restore_target_list(targets: &[Target], lang: Lang, interactive: bool) {
     if targets.is_empty() {
         println!(
             "{}",
@@ -770,7 +908,7 @@ fn cmd_revert(extra_paths: &[PathBuf], lang: Lang) {
         );
         return;
     }
-    let ui = CliInteraction { lang };
+    let ui = CliInteraction { lang, interactive };
     let mut seen: HashSet<PathBuf> = HashSet::new();
     for target in targets {
         let key = fs::canonicalize(&target.path).unwrap_or_else(|_| target.path.clone());
@@ -778,22 +916,29 @@ fn cmd_revert(extra_paths: &[PathBuf], lang: Lang) {
             continue;
         }
         println!("--- {} ---", kind_title(target.kind));
-        match target.kind {
-            TargetKind::Ide => {
-                let _ = ide_patcher::do_restore(&target.path, &ui);
-            }
-            TargetKind::Manager => {
-                let _ = manager_patcher::do_restore_manager(&target.path, &ui);
-            }
+        let report = match target.kind {
+            TargetKind::Ide => ide_patcher::do_restore(&target.path, &ui),
+            TargetKind::Manager => manager_patcher::do_restore_manager(&target.path, &ui),
             TargetKind::Agy | TargetKind::VscodeAgy => {
-                let _ = agy_patcher::do_restore_agy(&target.path, &ui);
+                agy_patcher::do_restore_agy(&target.path, &ui)
             }
-            TargetKind::VscodeJs => {
-                let _ = vscode_patcher::do_restore_vscode(&target.path, &ui);
-            }
+            TargetKind::VscodeJs => vscode_patcher::do_restore_vscode(&target.path, &ui),
+        };
+        if let Some(report) = report {
+            cli_ui::print_report_panel(lang, &report);
         }
     }
     println!("{}", t(lang, "Откат завершён.", "Revert complete."));
+}
+
+fn cmd_apply(extra_paths: &[PathBuf], skip_node: bool, lang: Lang) {
+    let targets = discover_targets(extra_paths);
+    apply_target_list(&targets, skip_node, lang, false);
+}
+
+fn cmd_revert(extra_paths: &[PathBuf], lang: Lang) {
+    let targets = discover_targets(extra_paths);
+    restore_target_list(&targets, lang, false);
 }
 
 fn cmd_verify(lang: Lang) -> ExitCode {
@@ -952,6 +1097,7 @@ fn cmd_support(lang: Lang) -> ExitCode {
 }
 
 pub fn run_parsed(parsed: &ParsedArgs) -> ExitCode {
+    cli_ui::setup_console();
     if let Some(err) = &parsed.error {
         eprintln!("{err}");
         print_usage(parsed.lang);
@@ -991,139 +1137,964 @@ pub fn run_parsed(parsed: &ParsedArgs) -> ExitCode {
     }
 }
 
-pub fn run_menu(parsed: &ParsedArgs) -> ExitCode {
-    let stdin = io::stdin();
-    let mut lang = parsed.lang;
-    let mut line = String::new();
-    loop {
-        println!("\n=== Open AG Patcher v{VERSION} ===");
-        println!(
-            "{}: {SUPPORT_URL}",
-            t(lang, "Чат поддержки", "Support chat")
-        );
-        println!(
-            "  1. {}",
-            t(lang, "Статус (файлы и DNS)", "Status (files & DNS)")
-        );
-        println!(
-            "  2. {}",
-            t(lang, "Применить патч (apply)", "Apply patch (apply)")
-        );
-        println!(
-            "  3. {}",
-            t(
-                lang,
-                "Применить патч без проверки Node.js (apply --no-node)",
-                "Apply patch without Node.js check (apply --no-node)"
-            )
-        );
-        println!(
-            "  4. {}",
-            t(lang, "Откатить патч (revert)", "Revert patch (revert)")
-        );
-        println!(
-            "  5. {}",
-            t(
-                lang,
-                "Проверить сеть и сертификаты (verify)",
-                "Verify network & certificates (verify)"
-            )
-        );
-        println!(
-            "  6. {}",
-            t(lang, "Открыть чат поддержки (Telegram)", "Open support chat (Telegram)")
-        );
-        println!(
-            "  7. {}",
-            t(
-                lang,
-                "Добавить пользовательский путь",
-                "Add custom folder/file path"
-            )
-        );
-        println!(
-            "  8. {}",
-            t(lang, "Язык / Language: RU -> EN", "Language / Язык: EN -> RU")
-        );
-        println!(
-            "  9. {}",
-            t(
-                lang,
-                "Google Flow (распаковать браузерное расширение)",
-                "Google Flow (extract browser extension)"
-            )
-        );
-        println!("  0. {}", t(lang, "Выход", "Exit"));
-        print!("\n{} [0-9]: ", t(lang, "Выберите действие", "Select an action"));
-        let _ = io::stdout().flush();
+fn redraw_main_screen(lang: Lang, targets: &CliTargets, searched: bool) {
+    cli_ui::clear_screen();
+    cli_ui::print_banner();
+    cli_ui::print_target_info(lang, targets, searched);
+    println!();
+    cli_ui::print_update_status_notice(lang);
+}
 
-        line.clear();
-        match stdin.read_line(&mut line) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(_) => break,
+fn pause(lang: Lang) {
+    print!(
+        "{}",
+        cli_ui::color(
+            &format!(
+                "  {}",
+                cli_ui::t(
+                    lang,
+                    "Нажмите Enter, чтобы вернуться в меню...",
+                    "Press Enter to return to menu..."
+                )
+            ),
+            &[cli_ui::COLOR_DIM]
+        )
+    );
+    cli_ui::flush();
+    let _ = cli_ui::read_line();
+    println!();
+}
+
+fn print_main_menu(lang: Lang) {
+    cli_ui::print_menu_section(cli_ui::t(lang, "ПАТЧ", "PATCH"));
+    cli_ui::print_menu_row(
+        "1",
+        cli_ui::t(lang, "Патч Antigravity IDE", "Antigravity IDE patch"),
+        cli_ui::t(
+            lang,
+            "обход региональной блокировки (isGoogleInternal)",
+            "bypass region lock (isGoogleInternal)",
+        ),
+        COLOR_GREEN,
+    );
+    cli_ui::print_menu_row(
+        "2",
+        cli_ui::t(lang, "Патч Antigravity 2.0", "Antigravity 2.0 patch"),
+        cli_ui::t(
+            lang,
+            "патч бинарника language_server",
+            "patch language_server binary",
+        ),
+        COLOR_GREEN,
+    );
+    cli_ui::print_menu_row(
+        "3",
+        cli_ui::t(
+            lang,
+            "Патч Antigravity CLI (agy)",
+            "Antigravity CLI (agy) patch",
+        ),
+        cli_ui::t(lang, "разблокировать agy", "unlock agy tool"),
+        COLOR_GREEN,
+    );
+    cli_ui::print_menu_row(
+        "4",
+        cli_ui::t(
+            lang,
+            "Патч Antigravity VS Code",
+            "Antigravity VS Code Patch",
+        ),
+        cli_ui::t(
+            lang,
+            "патч extension.js + бинарника agy",
+            "patch google.google-antigravity extension.js + agy binary",
+        ),
+        COLOR_GREEN,
+    );
+
+    cli_ui::print_menu_section(cli_ui::t(lang, "ВОССТАНОВЛЕНИЕ", "RESTORE"));
+    cli_ui::print_menu_row(
+        "5",
+        cli_ui::t(lang, "Antigravity IDE", "Antigravity IDE"),
+        cli_ui::t(lang, "из резервной копии", "from backup"),
+        COLOR_YELLOW,
+    );
+    cli_ui::print_menu_row(
+        "6",
+        cli_ui::t(lang, "Antigravity 2.0", "Antigravity 2.0"),
+        cli_ui::t(lang, "из резервной копии", "from backup"),
+        COLOR_YELLOW,
+    );
+    cli_ui::print_menu_row(
+        "7",
+        cli_ui::t(lang, "Antigravity CLI", "Antigravity CLI"),
+        cli_ui::t(lang, "из резервной копии", "from backup"),
+        COLOR_YELLOW,
+    );
+    cli_ui::print_menu_row(
+        "8",
+        cli_ui::t(
+            lang,
+            "Расширение Antigravity VS Code",
+            "Antigravity VS Code extension",
+        ),
+        cli_ui::t(lang, "из резервной копии", "from backup"),
+        COLOR_YELLOW,
+    );
+
+    cli_ui::print_menu_section(cli_ui::t(lang, "ИНСТРУМЕНТЫ", "TOOLS"));
+    cli_ui::print_menu_row(
+        "9",
+        cli_ui::t(lang, "Проверить обновления", "Check for updates"),
+        cli_ui::t(lang, "проверить релизы SourceForge", "check SourceForge releases"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "10",
+        cli_ui::t(lang, "Открыть репозиторий GitLab", "Open GitLab repository"),
+        cli_ui::t(lang, "исходники и обновления", "source & updates"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "11",
+        cli_ui::t(lang, "Выбрать пользовательский путь", "Select custom path"),
+        cli_ui::t(lang, "переопределить автопоиск", "override auto-detected target"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "12",
+        cli_ui::t(lang, "О программе", "About program"),
+        cli_ui::t(lang, "информация и ссылки автора", "information & author links"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "13",
+        cli_ui::t(lang, "Проверить сеть", "Verify network"),
+        cli_ui::t(
+            lang,
+            "DNS / TLS / IPv4-IPv6 / GeoIP / API 401",
+            "DNS / TLS / IPv4-IPv6 / GeoIP / API 401",
+        ),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "14",
+        cli_ui::t(lang, "Расширение Google Flow", "Google Flow extension"),
+        cli_ui::t(
+            lang,
+            "распаковать браузерное расширение",
+            "extract browser extension",
+        ),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "15",
+        cli_ui::t(lang, "Применить все патчи", "Apply all patches"),
+        cli_ui::t(lang, "ко всем найденным целям", "to every detected target"),
+        COLOR_GREEN,
+    );
+    cli_ui::print_menu_row(
+        "16",
+        cli_ui::t(
+            lang,
+            "Применить все без проверки Node.js",
+            "Apply all (skip Node.js)",
+        ),
+        cli_ui::t(
+            lang,
+            "пропустить проверку синтаксиса main.js",
+            "apply without node --check",
+        ),
+        COLOR_GREEN,
+    );
+    cli_ui::print_menu_row(
+        "17",
+        cli_ui::t(lang, "Восстановить все цели", "Restore all targets"),
+        cli_ui::t(lang, "откатить изменения из бэкапов", "revert changes from backups"),
+        COLOR_YELLOW,
+    );
+    cli_ui::print_menu_row(
+        "18",
+        cli_ui::t(lang, "Чат поддержки", "Support chat"),
+        cli_ui::t(lang, "открыть Telegram-чат", "open Telegram chat"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "19",
+        cli_ui::t(
+            lang,
+            "Язык / Language: RU -> EN",
+            "Language / Язык: EN -> RU",
+        ),
+        cli_ui::t(lang, "переключить язык интерфейса", "switch interface language"),
+        COLOR_CYAN,
+    );
+
+    println!();
+    cli_ui::print_menu_row(
+        "0",
+        cli_ui::t(lang, "Выход", "Exit"),
+        cli_ui::t(lang, "закрыть патчер", "quit the patcher"),
+        COLOR_RED,
+    );
+    cli_ui::print_menu_footer(cli_ui::t(
+        lang,
+        "Совет: патчи обратимы — используйте ВОССТАНОВЛЕНИЕ в любой момент.",
+        "Tip: patches are reversible — use RESTORE any time.",
+    ));
+}
+
+fn offer_download_and_block(
+    lang: Lang,
+    software_name: &str,
+    kind: TargetKind,
+) -> Option<PathBuf> {
+    let not_set = if lang == Lang::Ru {
+        format!("Путь {software_name} не задан или программа не установлена.")
+    } else {
+        format!("{software_name} path is not set or software is not installed.")
+    };
+    cli_ui::err(&not_set);
+    cli_ui::err(cli_ui::t(
+        lang,
+        "Применение патча заблокировано.",
+        "Patching attempt blocked.",
+    ));
+    cli_ui::hint(&format!(
+        "{}: {}",
+        cli_ui::t(lang, "Ссылка для скачивания", "Download URL"),
+        cli_ui::color(DOWNLOAD_URL, &[COLOR_CYAN])
+    ));
+    println!();
+    cli_ui::print_menu_row(
+        "1",
+        cli_ui::t(
+            lang,
+            "Открыть страницу загрузки в браузере",
+            "Open download page in browser",
+        ),
+        DOWNLOAD_URL,
+        COLOR_GREEN,
+    );
+    let specify_label = if lang == Lang::Ru {
+        format!("Указать путь к установленному {software_name}")
+    } else {
+        format!("Specify path to installed {software_name}")
+    };
+    cli_ui::print_menu_row(
+        "2",
+        &specify_label,
+        cli_ui::t(lang, "выбор пути вручную", "manual path selection"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "0",
+        cli_ui::t(lang, "Вернуться в главное меню", "Return to main menu"),
+        "",
+        COLOR_RED,
+    );
+    println!();
+
+    let action = cli_ui::prompt("  Select option > ").unwrap_or_default();
+    match action.trim() {
+        "1" => {
+            let _ = open::that(DOWNLOAD_URL);
+            cli_ui::ok(&format!(
+                "{}: {}",
+                cli_ui::t(lang, "Открытие", "Opening"),
+                cli_ui::color(DOWNLOAD_URL, &[COLOR_CYAN])
+            ));
+            None
         }
-        println!();
-        match line.trim() {
-            "1" => cmd_status(&parsed.paths, lang),
-            "2" => cmd_apply(&parsed.paths, false, lang),
-            "3" => cmd_apply(&parsed.paths, true, lang),
-            "4" => cmd_revert(&parsed.paths, lang),
-            "5" => {
-                let _ = cmd_verify(lang);
+        "2" => {
+            println!();
+            let hint_text = if lang == Lang::Ru {
+                format!("Введите путь к {software_name}.")
+            } else {
+                format!("Enter the path to {software_name}.")
+            };
+            cli_ui::hint(&hint_text);
+            cli_ui::print_path_examples(lang);
+            let prompt_label = format!("\n  {software_name} Path > ");
+            let raw = cli_ui::prompt(&prompt_label).unwrap_or_default();
+            let raw = raw.trim();
+            if raw.is_empty() {
+                return None;
             }
-            "6" => {
-                let _ = cmd_support(lang);
-            }
-            "7" => {
-                print!(
-                    "{}: ",
-                    t(
-                        lang,
-                        "Введите папку или файл установки или путь",
-                        "Enter install folder or file path"
-                    )
-                );
-                let _ = io::stdout().flush();
-                let mut raw = String::new();
-                if stdin.read_line(&mut raw).is_ok() && !raw.trim().is_empty() {
-                    let _ = cmd_add_path(Some(raw.trim()), lang);
+            let resolved = match kind {
+                TargetKind::Ide => resolve_ide_path(raw),
+                TargetKind::Manager => resolve_manager_path(raw).filter(|p| p.is_file()),
+                TargetKind::Agy => resolve_agy_path(raw).filter(|p| p.is_file()),
+                _ => None,
+            };
+            match resolved {
+                Some(path) => {
+                    let message = if lang == Lang::Ru {
+                        format!("Путь {software_name} обновлён!")
+                    } else {
+                        format!("{software_name} path updated!")
+                    };
+                    cli_ui::ok(&message);
+                    Some(path)
+                }
+                None => {
+                    let message = match kind {
+                        TargetKind::Ide => {
+                            if lang == Lang::Ru {
+                                format!("Не удалось определить корректный путь для {software_name} (main.js не найден).")
+                            } else {
+                                format!("Could not resolve a valid {software_name} target (main.js not found).")
+                            }
+                        }
+                        TargetKind::Manager => {
+                            if lang == Lang::Ru {
+                                format!("Не удалось определить корректный путь для {software_name} (language_server не найден).")
+                            } else {
+                                format!("Could not resolve a valid {software_name} target (language_server not found).")
+                            }
+                        }
+                        _ => {
+                            if lang == Lang::Ru {
+                                format!("Не удалось определить корректный путь для {software_name}.")
+                            } else {
+                                format!("Could not resolve a valid {software_name} target.")
+                            }
+                        }
+                    };
+                    cli_ui::err(&message);
+                    None
                 }
             }
-            "8" => {
-                lang = if lang == Lang::Ru { Lang::En } else { Lang::Ru };
-                continue;
+        }
+        _ => {
+            cli_ui::cancel(cli_ui::t(lang, "Отменено.", "Cancelled."));
+            None
+        }
+    }
+}
+
+fn handle_startup_no_installs(lang: Lang, targets: &mut CliTargets) -> bool {
+    cli_ui::warn(cli_ui::t(
+        lang,
+        "Установки не найдены автоматически.",
+        "No installations found automatically.",
+    ));
+    cli_ui::hint(&format!(
+        "{}: {}",
+        cli_ui::t(lang, "Ссылка для скачивания", "Download URL"),
+        cli_ui::color(DOWNLOAD_URL, &[COLOR_CYAN])
+    ));
+    println!();
+    cli_ui::print_menu_row(
+        "1",
+        cli_ui::t(
+            lang,
+            "Открыть страницу загрузки в браузере",
+            "Open download page in browser",
+        ),
+        DOWNLOAD_URL,
+        COLOR_GREEN,
+    );
+    cli_ui::print_menu_row(
+        "2",
+        cli_ui::t(
+            lang,
+            "Указать путь к установленной программе",
+            "Specify path to installed software",
+        ),
+        cli_ui::t(lang, "выбор пути вручную", "manual path selection"),
+        COLOR_CYAN,
+    );
+    cli_ui::print_menu_row(
+        "0",
+        cli_ui::t(
+            lang,
+            "Пропустить (перейти в главное меню)",
+            "Skip for now (go to main menu)",
+        ),
+        "",
+        COLOR_YELLOW,
+    );
+    println!();
+
+    let act = cli_ui::prompt("  Select option > ").unwrap_or_default();
+    match act.trim() {
+        "1" => {
+            let _ = open::that(DOWNLOAD_URL);
+            cli_ui::ok(&format!(
+                "{}: {}",
+                cli_ui::t(lang, "Открытие", "Opening"),
+                cli_ui::color(DOWNLOAD_URL, &[COLOR_CYAN])
+            ));
+            println!();
+            false
+        }
+        "2" => {
+            println!();
+            cli_ui::hint(cli_ui::t(
+                lang,
+                "Укажите путь к Antigravity IDE, Antigravity 2.0 или agy.",
+                "Please specify the path to Antigravity IDE, Antigravity 2.0, or agy.",
+            ));
+            cli_ui::print_path_examples(lang);
+            let prompt_label = format!(
+                "\n  {} > ",
+                cli_ui::t(lang, "Путь", "Path")
+            );
+            let raw = cli_ui::prompt(&prompt_label).unwrap_or_default();
+            let raw = raw.trim();
+            if raw.is_empty() {
+                return false;
             }
-            "9" => {
-                let _ = cmd_flow_ext(lang);
-            }
-            "0" | "q" | "exit" => break,
-            _ => {
-                println!(
-                    "{}",
-                    t(
-                        lang,
-                        "Неизвестный пункт. Введите цифру от 0 до 9.",
-                        "Unknown option. Enter a digit from 0 to 9."
-                    )
-                );
-                continue;
+            if let Some((kind, path)) = resolve_any_target(raw) {
+                set_cli_target(targets, kind, path);
+                cli_ui::ok(cli_ui::t(lang, "Путь обновлён!", "Path updated!"));
+                true
+            } else {
+                cli_ui::err(cli_ui::t(
+                    lang,
+                    "Некорректный путь.",
+                    "Invalid path provided.",
+                ));
+                false
             }
         }
+        _ => false,
+    }
+}
 
-        print!(
-            "\n{}",
-            t(
+fn custom_path_menu(targets: &mut CliTargets, lang: Lang, searched: &mut bool) {
+    loop {
+        redraw_main_screen(lang, targets, *searched);
+        cli_ui::print_menu_section(cli_ui::t(
+            lang,
+            "ВЫБОР ПОЛЬЗОВАТЕЛЬСКОГО ПУТИ",
+            "SELECT CUSTOM PATH",
+        ));
+        cli_ui::print_menu_row(
+            "1",
+            cli_ui::t(
                 lang,
-                "Нажмите Enter, чтобы вернуться в меню...",
-                "Press Enter to return to menu..."
-            )
+                "Путь Antigravity IDE",
+                "Antigravity IDE path",
+            ),
+            cli_ui::t(lang, "папка или main.js", "folder or main.js"),
+            COLOR_GREEN,
         );
-        let _ = io::stdout().flush();
-        line.clear();
-        if matches!(stdin.read_line(&mut line), Ok(0) | Err(_)) {
+        cli_ui::print_menu_row(
+            "2",
+            cli_ui::t(
+                lang,
+                "Путь Antigravity 2.0",
+                "Antigravity 2.0 path",
+            ),
+            cli_ui::t(
+                lang,
+                "папка или бинарник language_server",
+                "folder or language_server binary",
+            ),
+            COLOR_GREEN,
+        );
+        cli_ui::print_menu_row(
+            "3",
+            cli_ui::t(
+                lang,
+                "Путь Antigravity CLI",
+                "Antigravity CLI path",
+            ),
+            cli_ui::t(lang, "agy.exe или папка", "agy.exe or folder"),
+            COLOR_GREEN,
+        );
+        cli_ui::print_menu_row(
+            "4",
+            cli_ui::t(
+                lang,
+                "Путь расширения VS Code (JS)",
+                "VS Code extension path (JS)",
+            ),
+            cli_ui::t(
+                lang,
+                "extension.js или папка extensions",
+                "extension.js or extensions folder",
+            ),
+            COLOR_GREEN,
+        );
+        cli_ui::print_menu_row(
+            "5",
+            cli_ui::t(
+                lang,
+                "Путь бинарника VS Code (agy)",
+                "VS Code binary path (agy)",
+            ),
+            cli_ui::t(
+                lang,
+                "agy/antigravity в ~/.gemini/bin",
+                "agy/antigravity binary in ~/.gemini/bin",
+            ),
+            COLOR_GREEN,
+        );
+        println!();
+        cli_ui::print_menu_row(
+            "0",
+            cli_ui::t(lang, "Назад", "Back"),
+            cli_ui::t(lang, "вернуться в главное меню", "return to main menu"),
+            COLOR_RED,
+        );
+        cli_ui::print_menu_footer(cli_ui::t(
+            lang,
+            "Автопоиск для остальных целей сохраняется.",
+            "Leaves auto-detection results intact for other targets.",
+        ));
+
+        let sub_choice = cli_ui::prompt("  Select option > ").unwrap_or_default();
+        let sub_choice = sub_choice.trim();
+        if sub_choice == "0" {
             break;
         }
+        let (kind, prompt_label, hint_text, show_examples) = match sub_choice {
+            "1" => (
+                TargetKind::Ide,
+                format!("  {} > ", cli_ui::t(lang, "Путь IDE", "IDE Path")),
+                cli_ui::t(
+                    lang,
+                    "Укажите папку или путь к main.js для Antigravity IDE.",
+                    "Enter the path to Antigravity IDE folder or main.js file.",
+                ),
+                true,
+            ),
+            "2" => (
+                TargetKind::Manager,
+                format!(
+                    "  {} > ",
+                    cli_ui::t(lang, "Путь Antigravity 2.0", "Antigravity 2.0 Path")
+                ),
+                cli_ui::t(
+                    lang,
+                    "Укажите папку приложения или путь к бинарнику language_server.",
+                    "Enter the path to Antigravity 2.0 app folder or language_server binary.",
+                ),
+                true,
+            ),
+            "3" => (
+                TargetKind::Agy,
+                format!("  {} > ", cli_ui::t(lang, "Путь AGY", "AGY Path")),
+                cli_ui::t(
+                    lang,
+                    "Укажите путь к бинарнику agy (agy.exe) или его папке.",
+                    "Enter the path to the agy binary (agy.exe) or its folder.",
+                ),
+                true,
+            ),
+            "4" => (
+                TargetKind::VscodeJs,
+                format!(
+                    "  {} > ",
+                    cli_ui::t(
+                        lang,
+                        "Путь к VS Code Extension (JS)",
+                        "VS Code Extension Path (JS)"
+                    )
+                ),
+                cli_ui::t(
+                    lang,
+                    "Укажите extension.js, папку расширения или корень .vscode/extensions.",
+                    "Enter extension.js, the google.google-antigravity-* extension folder, or the .vscode/extensions root folder.",
+                ),
+                false,
+            ),
+            "5" => (
+                TargetKind::VscodeAgy,
+                format!(
+                    "  {} > ",
+                    cli_ui::t(
+                        lang,
+                        "Путь к бинарнику VS Code (agy)",
+                        "VS Code Binary Path (agy)"
+                    )
+                ),
+                cli_ui::t(
+                    lang,
+                    "Укажите путь к бинарнику agy/antigravity из ~/.gemini/bin или любой agy.",
+                    "Enter the path to the agy/antigravity binary downloaded by the extension or any agy file.",
+                ),
+                false,
+            ),
+            _ => {
+                cli_ui::err(cli_ui::t(lang, "Неверный пункт", "Invalid choice"));
+                continue;
+            }
+        };
+        println!();
+        cli_ui::hint(hint_text);
+        if show_examples {
+            cli_ui::print_path_examples(lang);
+        }
+        let raw = cli_ui::prompt(&prompt_label).unwrap_or_default();
+        let raw = raw.trim();
+        if !raw.is_empty() {
+            let resolved = match kind {
+                TargetKind::Ide => resolve_ide_path(raw),
+                TargetKind::Manager => resolve_manager_path(raw).filter(|p| p.is_file()),
+                TargetKind::Agy => resolve_agy_path(raw).filter(|p| p.is_file()),
+                TargetKind::VscodeJs => {
+                    resolve_extension_path(raw).filter(|p| p.is_file())
+                }
+                TargetKind::VscodeAgy => resolve_agy_path(raw).filter(|p| p.is_file()),
+            };
+            match resolved {
+                Some(path) => {
+                    let updated = match kind {
+                        TargetKind::Ide => lang.fmt(Text::IdePathUpdated, path.display()),
+                        TargetKind::Manager => {
+                            lang.fmt(Text::ManagerPathUpdated, path.display())
+                        }
+                        TargetKind::Agy => lang.fmt(Text::AgyPathUpdated, path.display()),
+                        TargetKind::VscodeJs => {
+                            lang.fmt(Text::VscodePathUpdated, path.display())
+                        }
+                        TargetKind::VscodeAgy => {
+                            lang.fmt(Text::VscodeAgyPathUpdated, path.display())
+                        }
+                    };
+                    set_cli_target(targets, kind, path);
+                    *searched = false;
+                    persist_cli_targets(targets);
+                    cli_ui::ok(&updated);
+                }
+                None => {
+                    let label = match kind {
+                        TargetKind::Ide => "Antigravity IDE",
+                        TargetKind::Manager => "Antigravity 2.0",
+                        TargetKind::Agy => "Antigravity CLI",
+                        TargetKind::VscodeJs => "VS Code extension",
+                        TargetKind::VscodeAgy => "VS Code agy binary",
+                    };
+                    cli_ui::err(&lang.fmt(Text::ResolveFailed, label));
+                }
+            }
+        }
+        println!();
+        pause(lang);
+    }
+}
+
+fn patch_vscode_flow_cli(targets: &mut CliTargets, ui: &CliInteraction, lang: Lang) {
+    if targets
+        .vscode
+        .as_ref()
+        .map(|p| !p.is_file())
+        .unwrap_or(true)
+    {
+        if let Some(found) = find_extension_js() {
+            targets.vscode = Some(found);
+        }
+    }
+    if targets
+        .vscode_agy
+        .as_ref()
+        .map(|p| !p.is_file())
+        .unwrap_or(true)
+    {
+        if let Some(found) = find_gemini_antigravity_binary() {
+            targets.vscode_agy = Some(found);
+        }
+    }
+    let missing_extension = !targets
+        .vscode
+        .as_ref()
+        .map(|p| p.is_file())
+        .unwrap_or(false);
+    let missing_agy = !targets
+        .vscode_agy
+        .as_ref()
+        .map(|p| p.is_file())
+        .unwrap_or(false);
+    if missing_extension || missing_agy {
+        ui.err_key(LogKey::PatchBlockedMissingFiles, vec![]);
+        if missing_extension {
+            ui.err_key(LogKey::MissingExtensionItem, vec![]);
+        }
+        if missing_agy {
+            ui.err_key(
+                LogKey::MissingAgyBinaryItem,
+                vec![describe_gemini_binary_path()],
+            );
+        }
+        ui.hint_key(LogKey::InstallExtensionFirstHint, vec![]);
+        ui.hint_key(LogKey::ExtensionsViewSearchHint, vec![]);
+        ui.hint_key(LogKey::RunOnceDownloadsBinaryHint, vec![]);
+        return;
+    }
+    if let Some(vscode) = targets.vscode.clone() {
+        if let Some(report) = vscode_patcher::do_patch_vscode(&vscode, ui) {
+            cli_ui::print_report_panel(lang, &report);
+        }
+    }
+    if let Some(agy) = targets.vscode_agy.clone() {
+        ui.info_key(
+            LogKey::FoundDownloadedBinary,
+            vec![agy.display().to_string()],
+        );
+        if let Some(report) = agy_patcher::do_patch_agy(&agy, ui) {
+            cli_ui::print_report_panel(lang, &report);
+        }
+    }
+}
+
+pub fn run_menu(parsed: &ParsedArgs) -> ExitCode {
+    cli_ui::setup_console();
+    let mut lang = parsed.lang;
+    let explicit = explicit_inputs(parsed);
+    let (mut targets, mut searched) = discover_ui_targets(&explicit, lang, true);
+
+    if !targets.primary_found() {
+        if handle_startup_no_installs(lang, &mut targets) {
+            searched = false;
+            persist_cli_targets(&targets);
+        }
+    }
+
+    let ui = CliInteraction {
+        lang,
+        interactive: true,
+    };
+    let _ = check_for_updates(&ui, true, 5);
+
+    redraw_main_screen(lang, &targets, searched);
+
+    loop {
+        print_main_menu(lang);
+        let Some(input) = cli_ui::prompt("\n  Select option > ") else {
+            break;
+        };
+        println!();
+        let choice = input.trim();
+        if matches!(choice, "0" | "q" | "exit") {
+            break;
+        }
+        if choice.is_empty() {
+            redraw_main_screen(lang, &targets, searched);
+            continue;
+        }
+        let number: Option<u32> = choice.parse().ok();
+        if !matches!(number, Some(1..=19)) {
+            cli_ui::err(cli_ui::t(
+                lang,
+                "Неверный пункт. Введите число от 0 до 19.",
+                "Invalid choice. Enter a number from 0 to 19.",
+            ));
+            println!();
+            pause(lang);
+            redraw_main_screen(lang, &targets, searched);
+            continue;
+        }
+
+        cli_ui::clear_screen();
+        cli_ui::print_banner();
+        let mut do_pause = true;
+
+        match number.unwrap() {
+            1 => {
+                if let Some(path) = targets.ide.clone().filter(|p| p.is_file()) {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) =
+                        ide_patcher::do_patch_with_options(&path, &ui, false)
+                    {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else if let Some(new_path) =
+                    offer_download_and_block(lang, "Antigravity IDE", TargetKind::Ide)
+                {
+                    targets.ide = Some(new_path.clone());
+                    searched = false;
+                    persist_cli_targets(&targets);
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) =
+                        ide_patcher::do_patch_with_options(&new_path, &ui, false)
+                    {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                }
+            }
+            2 => {
+                if let Some(path) = targets.manager.clone().filter(|p| p.is_file()) {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = manager_patcher::do_patch_manager(&path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else if let Some(new_path) =
+                    offer_download_and_block(lang, "Antigravity 2.0", TargetKind::Manager)
+                {
+                    targets.manager = Some(new_path.clone());
+                    searched = false;
+                    persist_cli_targets(&targets);
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = manager_patcher::do_patch_manager(&new_path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                }
+            }
+            3 => {
+                if let Some(path) = targets.agy.clone().filter(|p| p.is_file()) {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = agy_patcher::do_patch_agy(&path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else if let Some(new_path) =
+                    offer_download_and_block(lang, "Antigravity CLI", TargetKind::Agy)
+                {
+                    targets.agy = Some(new_path.clone());
+                    searched = false;
+                    persist_cli_targets(&targets);
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = agy_patcher::do_patch_agy(&new_path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                }
+            }
+            4 => {
+                let ui = CliInteraction {
+                    lang,
+                    interactive: true,
+                };
+                patch_vscode_flow_cli(&mut targets, &ui, lang);
+            }
+            5 => {
+                if let Some(path) = targets.ide.clone() {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = ide_patcher::do_restore(&path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else {
+                    cli_ui::err(lang.t(Text::IdePathUnsetVerbose));
+                }
+            }
+            6 => {
+                if let Some(path) = targets.manager.clone() {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = manager_patcher::do_restore_manager(&path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else {
+                    cli_ui::err(lang.t(Text::ManagerPathUnsetVerbose));
+                }
+            }
+            7 => {
+                if let Some(path) = targets.agy.clone() {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = agy_patcher::do_restore_agy(&path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else {
+                    cli_ui::err(lang.t(Text::AgyPathUnsetVerbose));
+                }
+            }
+            8 => {
+                if let Some(path) = targets.vscode.clone() {
+                    let ui = CliInteraction {
+                        lang,
+                        interactive: true,
+                    };
+                    if let Some(report) = vscode_patcher::do_restore_vscode(&path, &ui) {
+                        cli_ui::print_report_panel(lang, &report);
+                    }
+                } else {
+                    cli_ui::err(lang.t(Text::VscodePathUnset));
+                }
+            }
+            9 => {
+                let ui = CliInteraction {
+                    lang,
+                    interactive: true,
+                };
+                let _ = check_for_updates(&ui, false, 5);
+            }
+            10 => {
+                cli_ui::print_target_info(lang, &targets, searched);
+                println!();
+                let question = cli_ui::t(
+                    lang,
+                    "Открыть репозиторий GitLab в браузере?",
+                    "Open GitLab repository in browser?",
+                );
+                if cli_ui::confirmed(lang, question) {
+                    let _ = open::that(REPOSITORY_URL);
+                    cli_ui::ok(&format!(
+                        "{}: {}",
+                        cli_ui::t(lang, "Открытие", "Opening"),
+                        cli_ui::color(REPOSITORY_URL, &[COLOR_CYAN])
+                    ));
+                } else {
+                    cli_ui::cancel(cli_ui::t(lang, "Отменено.", "Cancelled."));
+                }
+            }
+            11 => {
+                custom_path_menu(&mut targets, lang, &mut searched);
+                do_pause = false;
+            }
+            12 => {
+                cli_ui::show_about(lang);
+            }
+            13 => {
+                let _ = cmd_verify(lang);
+            }
+            14 => {
+                let _ = cmd_flow_ext(lang);
+            }
+            15 => {
+                let list = cli_targets_to_list(&targets);
+                apply_target_list(&list, false, lang, true);
+            }
+            16 => {
+                let list = cli_targets_to_list(&targets);
+                apply_target_list(&list, true, lang, true);
+            }
+            17 => {
+                let list = cli_targets_to_list(&targets);
+                restore_target_list(&list, lang, true);
+            }
+            18 => {
+                let _ = cmd_support(lang);
+            }
+            19 => {
+                lang = if lang == Lang::Ru { Lang::En } else { Lang::Ru };
+                do_pause = false;
+            }
+            _ => {}
+        }
+
+        if do_pause {
+            println!();
+            pause(lang);
+        }
+        redraw_main_screen(lang, &targets, searched);
     }
     ExitCode::SUCCESS
 }
