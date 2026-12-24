@@ -4,10 +4,10 @@ use open_ag_patcher::constants::VERSION;
 use open_ag_patcher::utils::update::UpdateResult;
 
 use crate::gui::app::AppView;
-use crate::gui::i18n::{Lang, Text};
+use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::theme::ThemeKind;
-use crate::gui::ui::widgets::{icon_button, lang_button, pill, toolbar_divider, toolbar_icon_button};
+use crate::gui::ui::widgets::{icon_button, lang_trigger, pill, toolbar_divider, toolbar_icon_button};
 
 /// Small floating view shown as a tooltip above the icon-only header buttons so
 /// their meaning stays discoverable without consuming horizontal space.
@@ -63,6 +63,7 @@ impl AppView {
         let about_label = self.tr(Text::About);
         let repo_label = self.tr(Text::OpenGitLab);
         let theme_label = self.tr(Text::ToggleTheme);
+        let lang_label = self.tr(Text::Language);
 
         // Shared tooltip styling so the icon buttons stay self-explanatory.
         let tip_bg = th.panel_2;
@@ -167,12 +168,16 @@ impl AppView {
                     )
                     .child(toolbar_divider(th.border))
                     .child(
-                        lang_button("lang-ru", Lang::Ru, "RU", self.lang == Lang::Ru, th)
-                            .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::Ru, cx))),
-                    )
-                    .child(
-                        lang_button("lang-en", Lang::En, "EN", self.lang == Lang::En, th)
-                            .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::En, cx))),
+                        lang_trigger("lang-menu", self.lang.code(), self.lang_menu_open, th)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(lang_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_lang_menu(cx))),
                     )
                     .child(toolbar_divider(th.border))
                     .child(

@@ -1,0 +1,56 @@
+//! Локализации интерфейса: по одному модулю на язык.
+//! Каждый модуль объявляет `pub static STRINGS: Strings` со всеми полями,
+//! заполненными на своём языке (шаблон — [`en`](en::STRINGS)).
+
+// СНГ (11)
+pub mod az;
+pub mod be;
+pub mod hy;
+pub mod ka;
+pub mod kk;
+pub mod ky;
+pub mod ru;
+pub mod tg;
+pub mod tk;
+pub mod uz;
+pub mod uk;
+// Европа (26)
+pub mod bg;
+pub mod cs;
+pub mod da;
+pub mod de;
+pub mod el;
+pub mod en;
+pub mod es;
+pub mod et;
+pub mod fi;
+pub mod fr;
+pub mod hr;
+pub mod hu;
+pub mod it;
+pub mod lt;
+pub mod lv;
+pub mod nl;
+pub mod no;
+pub mod pl;
+pub mod pt;
+pub mod ro;
+pub mod sk;
+pub mod sl;
+pub mod sq;
+pub mod sr;
+pub mod sv;
+pub mod tr;
+// Африка (12)
+pub mod af;
+pub mod am;
+pub mod ar;
+pub mod ha;
+pub mod ig;
+pub mod mg;
+pub mod om;
+pub mod sn;
+pub mod so;
+pub mod sw;
+pub mod yo;
+pub mod zu;

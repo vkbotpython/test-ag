@@ -1,6 +1,7 @@
 mod about;
 mod cards;
 mod header;
+mod lang_menu;
 mod logs;
 mod modals;
 mod widgets;
@@ -58,6 +59,10 @@ impl Render for AppView {
         if self.focus_input_next {
             self.focus_input_next = false;
             window.focus(&self.input_focus, cx);
+        }
+        if self.lang_search_focus_next {
+            self.lang_search_focus_next = false;
+            window.focus(&self.lang_search_focus, cx);
         }
         let th = self.theme();
         let ide = self.ide.clone();
@@ -233,6 +238,7 @@ impl Render for AppView {
         let logs_panel = self.render_logs_panel(cx);
         let footer = self.render_footer();
 
+        let lang_menu = self.render_lang_menu(cx);
         let modal_element = self.render_modal(cx);
         let modal_seq = self.modal_seq;
         let content_opacity = self.content_opacity();
@@ -287,6 +293,7 @@ impl Render for AppView {
             .bg(rgb(th.bg))
             .text_color(rgb(th.text))
             .child(content)
+            .children(lang_menu)
             .children(modal_element.map(|modal| {
                 let card = modal.with_animation(
                     SharedString::from(format!("modal-card-{modal_seq}")),

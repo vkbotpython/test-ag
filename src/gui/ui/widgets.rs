@@ -1,6 +1,5 @@
 use gpui::{Div, FontWeight, SharedString, Stateful, div, prelude::*, px, rgb, svg};
 
-use crate::gui::i18n::Lang;
 use crate::gui::icons;
 use crate::gui::theme::Theme;
 
@@ -101,55 +100,16 @@ pub(crate) fn toolbar_divider(color: u32) -> Div {
         .flex_none()
 }
 
-pub(crate) fn flag_icon(lang: Lang) -> Div {
-    match lang {
-        Lang::Ru => div()
-            .w(px(20.))
-            .h(px(14.))
-            .flex()
-            .flex_col()
-            .rounded_sm()
-            .overflow_hidden()
-            .flex_none()
-            .child(div().flex_1().w_full().bg(rgb(0xffffff)))
-            .child(div().flex_1().w_full().bg(rgb(0x0039a6)))
-            .child(div().flex_1().w_full().bg(rgb(0xd52b1e))),
-        Lang::En => div()
-            .w(px(20.))
-            .h(px(14.))
-            .relative()
-            .flex()
-            .flex_col()
-            .rounded_sm()
-            .overflow_hidden()
-            .flex_none()
-            .children((0..7).map(|i| {
-                div()
-                    .flex_1()
-                    .w_full()
-                    .bg(rgb(if i % 2 == 0 { 0xb22234 } else { 0xffffff }))
-            }))
-            .child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .left(px(0.))
-                    .w(px(9.))
-                    .h(px(7.))
-                    .bg(rgb(0x3c3b6e)),
-            ),
-    }
-}
-
-/// Language segment for the header toolbar: highlighted when active, flat and
-/// hover-aware otherwise. Sized to match the toolbar icon buttons.
-pub(crate) fn lang_button(
+/// Header button that opens the language dropdown: globe icon, the current
+/// language code and a chevron hinting that a list opens below. Highlighted
+/// while the dropdown is open.
+pub(crate) fn lang_trigger(
     id: &'static str,
-    lang: Lang,
-    label: &'static str,
-    selected: bool,
+    code: &str,
+    open: bool,
     th: Theme,
 ) -> Stateful<Div> {
+    let fg = if open { th.blue } else { th.text };
     let button = div()
         .id(id)
         .flex()
@@ -159,7 +119,7 @@ pub(crate) fn lang_button(
         .h(px(36.))
         .rounded_md()
         .cursor_pointer();
-    let button = if selected {
+    let button = if open {
         button.bg(rgb(th.blue_soft))
     } else {
         button
@@ -167,13 +127,26 @@ pub(crate) fn lang_button(
             .hover(move |style| style.bg(rgb(th.hover_bg)))
     };
     button
-        .child(flag_icon(lang))
+        .child(
+            svg()
+                .data(icons::GLOBE)
+                .w(px(16.))
+                .h(px(16.))
+                .text_color(rgb(fg)),
+        )
         .child(
             div()
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(if selected { th.blue } else { th.muted }))
-                .child(label),
+                .text_color(rgb(fg))
+                .child(code.to_uppercase()),
+        )
+        .child(
+            svg()
+                .data(icons::CHEVRON_DOWN)
+                .w(px(14.))
+                .h(px(14.))
+                .text_color(rgb(th.muted)),
         )
 }
 

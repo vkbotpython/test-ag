@@ -134,6 +134,11 @@ pub struct AppView {
     pub(crate) focus_input_next: bool,
     pub(crate) started_at: Instant,
     pub(crate) lang: Lang,
+    pub(crate) lang_menu_open: bool,
+    /// Текущий запрос поиска в выпадающем списке языков.
+    pub(crate) lang_search: String,
+    pub(crate) lang_search_focus: FocusHandle,
+    pub(crate) lang_search_focus_next: bool,
     pub(crate) theme_kind: ThemeKind,
     pub(crate) about_copied: bool,
     pub(crate) modal_seq: u64,
@@ -345,6 +350,93 @@ impl AppView {
         cx.notify();
     }
 
+    /// Opens/closes the language dropdown under the header button.
+    pub(crate) fn toggle_lang_menu(&mut self, cx: &mut Context<Self>) {
+        self.lang_menu_open = !self.lang_menu_open;
+        if self.lang_menu_open {
+            // При открытии меню запрос сбрасывается, а фокус переходит
+            // в поле поиска (флаг обрабатывается в рендере).
+            self.lang_search.clear();
+            self.lang_search_focus_next = true;
+        }
+        cx.notify();
+    }
+
+    /// Closes the language dropdown without changing the language.
+    pub(crate) fn close_lang_menu(&mut self, cx: &mut Context<Self>) {
+        if self.lang_menu_open {
+            self.lang_menu_open = false;
+            self.lang_search.clear();
+            cx.notify();
+        }
+    }
+
+    /// Языки, подходящие под текущий запрос поиска: поиск идёт по самоназванию,
+    /// английскому названию и коду языка (без учёта регистра).
+    pub(crate) fn filtered_langs(&self) -> Vec<Lang> {
+        let query = self.lang_search.trim().to_lowercase();
+        if query.is_empty() {
+            return Lang::all().to_vec();
+        }
+        Lang::all()
+            .iter()
+            .copied()
+            .filter(|lang| {
+                lang.native_name().to_lowercase().contains(&query)
+                    || lang.english_name().to_lowercase().contains(&query)
+                    || lang.code().contains(&query)
+            })
+            .collect()
+    }
+
+    /// Клавиши в поле поиска языка выпадающего списка.
+    pub(crate) fn handle_lang_search_key(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = event.keystroke.key.as_str();
+        let modifiers = event.keystroke.modifiers;
+        match key {
+            "escape" => self.close_lang_menu(cx),
+            "enter" => {
+                // Enter выбирает первый найденный язык (при непустом запросе).
+                if !self.lang_search.trim().is_empty() {
+                    if let Some(first) = self.filtered_langs().first().copied() {
+                        self.select_lang(first, cx);
+                    }
+                }
+            }
+            "backspace" => {
+                self.lang_search.pop();
+                cx.notify();
+            }
+            "v" if modifiers.control || modifiers.platform => {
+                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                    let clean = text.replace(['\r', '\n'], " ");
+                    self.lang_search.push_str(&clean);
+                    cx.notify();
+                }
+            }
+            _ => {
+                if let Some(ch) = event.keystroke.key_char.as_ref() {
+                    if !modifiers.control && !modifiers.alt && !modifiers.platform {
+                        self.lang_search.push_str(ch.as_ref());
+                        cx.notify();
+                    }
+                }
+            }
+        }
+    }
+
+    /// Picks a language from the dropdown: closes the menu and applies the
+    /// choice with the usual crossfade transition.
+    pub(crate) fn select_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
+        self.lang_menu_open = false;
+        self.set_lang(lang, cx);
+    }
+
     pub(crate) fn toggle_theme(&mut self, cx: &mut Context<Self>) {
         let from = self.theme();
         self.theme_kind = self.theme_kind.toggled();
@@ -431,6 +523,7 @@ impl AppView {
         let vscode_agy_path = find_gemini_antigravity_binary();
 
         let input_focus = cx.focus_handle();
+        let lang_search_focus = cx.focus_handle();
         let (lang, theme_kind) = load_settings();
         let mut view = Self {
             ide: TargetCard::empty(),
@@ -454,6 +547,10 @@ impl AppView {
             focus_input_next: false,
             started_at: Instant::now(),
             lang,
+            lang_menu_open: false,
+            lang_search: String::new(),
+            lang_search_focus,
+            lang_search_focus_next: false,
             theme_kind,
             about_copied: false,
             modal_seq: 0,
@@ -872,6 +969,9 @@ impl AppView {
         let modifiers = event.keystroke.modifiers;
         match key {
             "escape" => {
+                if self.lang_menu_open {
+                    self.lang_menu_open = false;
+                }
                 match self.modal.take() {
                     Some(Modal::Captcha { reply, .. }) | Some(Modal::Confirm { reply, .. }) => {
                         let _ = reply.send_blocking(false);
