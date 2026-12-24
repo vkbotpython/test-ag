@@ -63,6 +63,8 @@ impl AppView {
         let about_label = self.tr(Text::About);
         let theme_label = self.tr(Text::ToggleTheme);
         let lang_label = self.tr(Text::Language);
+        let verify_label = self.bi("Проверить сеть", "Verify network");
+        let flow_label = self.bi("Расширение Google Flow", "Google Flow extension");
 
         // Shared tooltip styling so the icon buttons stay self-explanatory.
         let tip_bg = th.panel_2;
@@ -140,6 +142,30 @@ impl AppView {
                                 }))
                             })
                             .on_click(cx.listener(|this, _, _, cx| this.on_check_updates(cx))),
+                    )
+                    .child(
+                        toolbar_icon_button("btn-verify", icons::GLOBE, th.text, th.hover_bg)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(verify_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.on_verify_network(cx))),
+                    )
+                    .child(
+                        toolbar_icon_button("btn-flow-ext", icons::EXTENSION, th.text, th.hover_bg)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(flow_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.on_flow_ext(cx))),
                     )
                     .child(toolbar_divider(th.border))
                     .child(

@@ -373,6 +373,29 @@ Trajectory ID: d3ee4302-4213-40f9-9ac5-42e83e38a5ce
 
 Настройки языка и темы хранятся в `%APPDATA%\open-ag-patcher\settings.json` на Windows и в `~/.config/open-ag-patcher/settings.json` на Linux/macOS.
 
+### Консольный режим и CLI
+
+Помимо GUI доступен полноценный CLI (при недоступном GUI/OpenGL или в headless-сессии автоматически открывается интерактивное консольное меню):
+
+```bash
+open-ag-patcher status                         # найденные цели, статус патча и DNS
+open-ag-patcher apply [--no-node]              # применить патчи
+open-ag-patcher revert                         # откатить изменения из резервных копий
+open-ag-patcher verify                         # DNS / TLS / IPv4-IPv6 / GeoIP / проверка API (401)
+open-ag-patcher flow-ext                       # распаковать расширение Google Flow + инструкция
+open-ag-patcher add-path "<путь>"              # сохранить пользовательский путь к цели
+open-ag-patcher support                        # открыть чат поддержки
+open-ag-patcher --cli                          # интерактивное консольное меню
+open-ag-patcher gui                            # явно открыть GUI
+```
+
+Флаги:
+
+- `--path "<путь>"` — ограничить `status` / `apply` / `revert` строго указанным файлом или папкой (можно указывать несколько раз);
+- `--lang ru|en` — язык интерфейса и вывода;
+- `AG_UNBLOCK_LANG=ru|en` — переменная окружения для выбора языка;
+- `--no-node` — пропустить проверку синтаксиса `main.js` через Node.js при `apply`.
+
 Запуск из исходников:
 ```bash
 cargo run --release

@@ -7,6 +7,7 @@ use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, ScrollHandle, Wind
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
 use open_ag_patcher::constants::{GOIDA_VPN_URL, SOURCEFORGE_FILES_URL, VERSION};
+use open_ag_patcher::flow_ext;
 use open_ag_patcher::ide::discovery::{
     check_ag_version, find_install_root, find_main_js, resolve_target_path,
 };
@@ -16,6 +17,7 @@ use open_ag_patcher::manager::discovery::{
     find_manager_binary, get_antigravity_version, resolve_manager_path,
 };
 use open_ag_patcher::manager::patcher as manager_patcher;
+use open_ag_patcher::net;
 use open_ag_patcher::utils::captcha::generate_math_captcha;
 use open_ag_patcher::utils::file::{file_size, format_bytes};
 use open_ag_patcher::utils::update::{UpdateResult, check_for_updates, get_last_update_result};
@@ -138,6 +140,8 @@ pub struct AppView {
     pub(crate) report: Option<OpReport>,
     pub(crate) modal: Option<Modal>,
     pub(crate) busy: bool,
+    /// GUI equivalent of CLI `apply --no-node`: skip Node.js syntax check for `main.js`.
+    pub(crate) no_node_apply: bool,
     pub(crate) update_checking: bool,
     update_check_silent: bool,
     pub(crate) update_result: Option<UpdateResult>,
@@ -168,6 +172,12 @@ pub struct AppView {
 impl AppView {
     pub(crate) fn tr(&self, text: Text) -> &'static str {
         self.lang.t(text)
+    }
+
+    /// Minimal EN/RU helper for newly added UI strings that are not part of
+    /// the 49-locale catalog yet.
+    pub(crate) fn bi<'a>(&self, ru: &'a str, en: &'a str) -> &'a str {
+        if self.lang == Lang::Ru { ru } else { en }
     }
 
     pub(crate) fn theme(&self) -> Theme {
@@ -488,6 +498,7 @@ impl AppView {
         window: &mut Window,
         cx: &mut Context<Self>,
         initial_arg: Option<String>,
+        lang_override: Option<Lang>,
     ) -> Self {
         let settings = load_settings();
         let saved_paths = settings.paths;
@@ -570,13 +581,14 @@ impl AppView {
             report: None,
             modal: None,
             busy: false,
+            no_node_apply: false,
             update_checking: false,
             update_check_silent: false,
             update_result: get_last_update_result(),
             input_focus,
             focus_input_next: false,
             started_at: Instant::now(),
-            lang: settings.lang,
+            lang: lang_override.unwrap_or(settings.lang),
             lang_menu_open: false,
             lang_search: String::new(),
             lang_search_focus,
@@ -855,7 +867,116 @@ impl AppView {
             self.open_custom_path(PathKind::Ide, cx);
             return;
         }
-        self.spawn_worker(cx, move |ui| ide_patcher::do_patch(&path, ui));
+        let skip_node = self.no_node_apply;
+        self.spawn_worker(cx, move |ui| {
+            ide_patcher::do_patch_with_options(&path, ui, skip_node)
+        });
+    }
+
+    pub(crate) fn toggle_no_node(&mut self, cx: &mut Context<Self>) {
+        self.no_node_apply = !self.no_node_apply;
+        cx.notify();
+    }
+
+    /// GUI equivalent of CLI `verify`.
+    pub(crate) fn on_verify_network(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let lang = self.lang;
+        let title = self.bi("Проверка сети", "Network verify").to_string();
+        let start = self
+            .bi(
+                "Проверка DNS, TLS, IPv4/IPv6, геолокации Google и API 401...",
+                "Checking DNS, TLS, IPv4/IPv6, Google Geolocation and API 401 probe...",
+            )
+            .to_string();
+        self.spawn_worker(cx, move |ui| {
+            ui.info(&start);
+            net::set_ru(lang == Lang::Ru);
+            let (ok, output) = net::run_verify_output();
+            for line in output.lines() {
+                if !line.trim().is_empty() {
+                    ui.info(line);
+                }
+            }
+            Some(OpReport {
+                title,
+                rows: Vec::new(),
+                success: ok,
+            })
+        });
+    }
+
+    /// GUI equivalent of CLI `flow-ext`.
+    pub(crate) fn on_flow_ext(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let lang = self.lang;
+        let title = self
+            .bi("Расширение Google Flow", "Google Flow extension")
+            .to_string();
+        self.spawn_worker(cx, move |ui| {
+            match flow_ext::extract_flow_extension() {
+                Ok(dir) => {
+                    ui.ok(&format!(
+                        "{}: {}",
+                        if lang == Lang::Ru {
+                            "Расширение Google Flow распаковано в"
+                        } else {
+                            "Google Flow extension extracted to"
+                        },
+                        dir.display()
+                    ));
+                    let guide: [&str; 6] = if lang == Lang::Ru {
+                        [
+                            "Как установить (Chrome / Edge / Brave / Opera / Vivaldi):",
+                            "1. Включите VPN (рекомендуется US или EU).",
+                            "2. Откройте chrome://extensions в браузере.",
+                            "3. Включите «Режим разработчика» (переключатель справа сверху).",
+                            "4. Нажмите «Загрузить распакованное расширение» и выберите папку выше.",
+                            "5. Откройте или обновите https://flow.google.com (Ctrl+Shift+R).",
+                        ]
+                    } else {
+                        [
+                            "How to install (Chrome / Edge / Brave / Opera / Vivaldi):",
+                            "1. Turn on your VPN (US or EU recommended).",
+                            "2. Open chrome://extensions in your browser.",
+                            "3. Enable Developer mode (top-right toggle).",
+                            "4. Click \"Load unpacked\" and select the folder above.",
+                            "5. Open or refresh https://flow.google.com (Ctrl+Shift+R).",
+                        ]
+                    };
+                    for line in guide {
+                        ui.info(line);
+                    }
+                    Some(OpReport {
+                        title,
+                        rows: vec![(
+                            if lang == Lang::Ru { "Путь" } else { "Path" }.to_string(),
+                            dir.display().to_string(),
+                        )],
+                        success: true,
+                    })
+                }
+                Err(e) => {
+                    ui.err(&format!(
+                        "{}: {e}",
+                        if lang == Lang::Ru {
+                            "Ошибка распаковки расширения Google Flow"
+                        } else {
+                            "Failed to extract Google Flow extension"
+                        }
+                    ));
+                    Some(OpReport {
+                        title,
+                        rows: Vec::new(),
+                        success: false,
+                    })
+                }
+            }
+        });
     }
 
     pub(crate) fn on_restore_ide(&mut self, cx: &mut Context<Self>) {

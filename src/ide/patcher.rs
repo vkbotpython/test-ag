@@ -242,6 +242,16 @@ fn sleep_secs(secs: f64) {
 }
 
 pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
+    do_patch_with_options(main_js_path, ui, false)
+}
+
+/// Same as [`do_patch`], but `skip_node` bypasses the Node.js syntax check
+/// (CLI `apply --no-node`).
+pub fn do_patch_with_options(
+    main_js_path: &Path,
+    ui: &dyn Interaction,
+    skip_node: bool,
+) -> Option<OpReport> {
     if !main_js_path.is_file() {
         return None;
     }
@@ -373,14 +383,16 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         return None;
     }
 
-    let syntax = syntax_ok(&new_content);
-    if syntax == Some(false) {
-        ui.err_key(LogKey::NodeCheckFailed, vec![]);
-        handle_patch_failure(ui);
-        return None;
-    }
-    if syntax.is_none() {
-        ui.hint_key(LogKey::NodeUnavailable, vec![]);
+    if !skip_node {
+        let syntax = syntax_ok(&new_content);
+        if syntax == Some(false) {
+            ui.err_key(LogKey::NodeCheckFailed, vec![]);
+            handle_patch_failure(ui);
+            return None;
+        }
+        if syntax.is_none() {
+            ui.hint_key(LogKey::NodeUnavailable, vec![]);
+        }
     }
 
     let mut write_success = false;

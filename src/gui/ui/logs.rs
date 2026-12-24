@@ -1,8 +1,10 @@
+use std::path::Path;
 use std::sync::OnceLock;
 
-use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
+use gpui::{ClipboardItem, Context, Div, FontWeight, div, prelude::*, px, rgb};
 use regex::Regex;
 
+use open_ag_patcher::flow_ext;
 use open_ag_patcher::interaction::LogLevel;
 
 use crate::gui::app::{AppView, LOG_ANIM_SECS, ease_out_cubic};
@@ -76,7 +78,8 @@ impl AppView {
                             let mut col = div()
                                 .flex()
                                 .flex_col()
-                                .gap_1()
+                                .gap_2()
+                                .min_w_0()
                                 .p_3()
                                 .rounded_lg()
                                 .border_1()
@@ -93,24 +96,146 @@ impl AppView {
                                         }))
                                         .child(self.lang.localize_report(&report.title)),
                                 );
-                            for (k, v) in &report.rows {
-                                col = col.child(
-                                    div()
-                                        .flex()
-                                        .justify_between()
-                                        .gap_3()
-                                        .text_xs()
-                                        .child(
-                                            div()
-                                                .text_color(rgb(th.muted))
-                                                .child(self.lang.localize_report(k)),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_color(rgb(th.blue))
-                                                .child(self.lang.localize_report(v)),
-                                        ),
-                                );
+                            for (row_idx, (k, v)) in report.rows.iter().enumerate() {
+                                let key_text = self.lang.localize_report(k);
+                                let value_text = self.lang.localize_report(v);
+                                let is_path_row = k == "Path"
+                                    || k == "Путь"
+                                    || (!value_text.is_empty()
+                                        && Path::new(&value_text).is_absolute());
+                                if is_path_row {
+                                    let path_value = value_text.clone();
+                                    let open_label =
+                                        self.bi("Открыть путь", "Open path").to_string();
+                                    let copy_label =
+                                        self.bi("Скопировать путь", "Copy path").to_string();
+                                    let open_path = path_value.clone();
+                                    let copy_path = path_value.clone();
+                                    col = col.child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .gap_1()
+                                            .min_w_0()
+                                            .w_full()
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_md()
+                                            .bg(rgb(th.panel_2))
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(rgb(th.muted))
+                                                    .child(key_text),
+                                            )
+                                            .child(
+                                                div()
+                                                    .w_full()
+                                                    .min_w_0()
+                                                    .text_xs()
+                                                    .text_color(rgb(th.blue))
+                                                    .overflow_hidden()
+                                                    .whitespace_nowrap()
+                                                    .text_ellipsis_start()
+                                                    .child(path_value),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .child(
+                                                        div()
+                                                            .id(format!("report-open-path-{row_idx}"))
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(th.border))
+                                                            .bg(rgb(th.dark_btn))
+                                                            .text_xs()
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(rgb(th.text))
+                                                            .cursor_pointer()
+                                                            .hover(|style| style.opacity(0.85))
+                                                            .child(open_label)
+                                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                                if let Err(e) = flow_ext::open_folder(
+                                                                    Path::new(&open_path),
+                                                                ) {
+                                                                    this.push_log_raw(
+                                                                        LogLevel::Warn,
+                                                                        &format!(
+                                                                            "{}: {e}",
+                                                                            this.bi(
+                                                                                "Не удалось открыть путь",
+                                                                                "Could not open path"
+                                                                            )
+                                                                        ),
+                                                                        cx,
+                                                                    );
+                                                                }
+                                                                cx.notify();
+                                                            })),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .id(format!("report-copy-path-{row_idx}"))
+                                                            .px_2()
+                                                            .py_1()
+                                                            .rounded_md()
+                                                            .border_1()
+                                                            .border_color(rgb(th.border))
+                                                            .bg(rgb(th.dark_btn))
+                                                            .text_xs()
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(rgb(th.text))
+                                                            .cursor_pointer()
+                                                            .hover(|style| style.opacity(0.85))
+                                                            .child(copy_label)
+                                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                                cx.write_to_clipboard(
+                                                                    ClipboardItem::new_string(
+                                                                        copy_path.clone(),
+                                                                    ),
+                                                                );
+                                                                this.push_log_raw(
+                                                                    LogLevel::Ok,
+                                                                    this.bi(
+                                                                        "Путь скопирован в буфер обмена",
+                                                                        "Path copied to clipboard",
+                                                                    ),
+                                                                    cx,
+                                                                );
+                                                                cx.notify();
+                                                            })),
+                                                    ),
+                                            ),
+                                    );
+                                } else {
+                                    col = col.child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .gap_1()
+                                            .min_w_0()
+                                            .w_full()
+                                            .text_xs()
+                                            .child(
+                                                div()
+                                                    .text_color(rgb(th.muted))
+                                                    .child(key_text),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_color(rgb(th.blue))
+                                                    .min_w_0()
+                                                    .w_full()
+                                                    .child(value_text),
+                                            ),
+                                    );
+                                }
                             }
                             el.child(col)
                         } else {
@@ -125,6 +250,8 @@ impl AppView {
                             .gap_1()
                             .flex_1()
                             .min_h_0()
+                            .min_w_0()
+                            .w_full()
                             .overflow_scroll()
                             .p_3()
                             .rounded_lg()
@@ -170,19 +297,23 @@ impl AppView {
                                     return div()
                                         .text_xs()
                                         .text_color(rgb(color))
+                                        .min_w_0()
+                                        .w_full()
+                                        .whitespace_normal()
                                         .relative()
                                         .top(px(shift))
                                         .opacity(opacity)
                                         .child(line);
                                 }
-                                // Строка содержит URL: рендерим её сегментами,
-                                // чтобы ссылки были кликабельны прямо в логах.
+                                // Строка содержит URL: рендерим сегменты отдельными
+                                // блоками на всю ширину панели, чтобы длинный текст
+                                // переносился и не уезжал за границу окна.
                                 let mut row = div()
                                     .text_xs()
                                     .flex()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap_1()
+                                    .flex_col()
+                                    .w_full()
+                                    .min_w_0()
                                     .text_color(rgb(color))
                                     .relative()
                                     .top(px(shift))
@@ -200,6 +331,10 @@ impl AppView {
                                         row = row.child(
                                             div()
                                                 .id(id)
+                                                .w_full()
+                                                .min_w_0()
+                                                .overflow_hidden()
+                                                .text_ellipsis_start()
                                                 .underline()
                                                 .text_color(rgb(th.blue))
                                                 .cursor_pointer()
@@ -225,7 +360,13 @@ impl AppView {
                                                 })),
                                         );
                                     } else {
-                                        row = row.child(div().child(segment.to_string()));
+                                        row = row.child(
+                                            div()
+                                                .w_full()
+                                                .min_w_0()
+                                                .whitespace_normal()
+                                                .child(segment.to_string()),
+                                        );
                                     }
                                 }
                                 row

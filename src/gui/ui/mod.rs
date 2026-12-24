@@ -92,6 +92,18 @@ impl Render for AppView {
             vscode_agy.path_display.clone()
         };
 
+        let no_node_label = self.bi("Без проверки Node.js", "Skip Node.js check");
+        let no_node_bg = if self.no_node_apply {
+            th.blue
+        } else {
+            th.dark_btn
+        };
+        let no_node_fg = if self.no_node_apply {
+            th.on_accent
+        } else {
+            th.text
+        };
+
         let left_column = div()
             .flex()
             .flex_col()
@@ -103,6 +115,7 @@ impl Render for AppView {
                     .flex()
                     .items_center()
                     .justify_between()
+                    .gap_2()
                     .child(
                         div()
                             .text_xs()
@@ -110,11 +123,23 @@ impl Render for AppView {
                             .text_color(rgb(th.muted))
                             .child(self.tr(Text::Targets)),
                     )
-                    .child(pill(
-                        busy_note,
-                        if self.busy { th.yellow } else { th.green },
-                        th.pill_bg,
-                    )),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                button("toggle-no-node", no_node_label, no_node_bg, no_node_fg)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_no_node(cx)
+                                    })),
+                            )
+                            .child(pill(
+                                busy_note,
+                                if self.busy { th.yellow } else { th.green },
+                                th.pill_bg,
+                            )),
+                    ),
             )
             .child(self.render_card(
                 cx,
