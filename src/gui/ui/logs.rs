@@ -1,10 +1,34 @@
+use std::sync::OnceLock;
+
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb};
+use regex::Regex;
 
 use open_ag_patcher::interaction::LogLevel;
 
 use crate::gui::app::AppView;
 use crate::gui::i18n::Lang;
 use crate::gui::ui::widgets::button;
+
+/// Разбивает строку лога на сегменты: (фрагмент, является_ссылкой).
+/// Фрагментами-ссылками считаются URL, начинающиеся с http:// или https://.
+fn log_line_segments(line: &str) -> Vec<(String, bool)> {
+    static URL_RE: OnceLock<Regex> = OnceLock::new();
+    let re = URL_RE
+        .get_or_init(|| Regex::new(r"https?://[^\s]+").expect("valid URL regex"));
+    let mut segments = Vec::new();
+    let mut last = 0;
+    for cap in re.find_iter(line) {
+        if cap.start() > last {
+            segments.push((line[last..cap.start()].to_string(), false));
+        }
+        segments.push((cap.as_str().to_string(), true));
+        last = cap.end();
+    }
+    if last < line.len() {
+        segments.push((line[last..].to_string(), false));
+    }
+    segments
+}
 
 impl AppView {
     pub(crate) fn render_logs_panel(&self, cx: &mut Context<Self>) -> Div {
@@ -97,7 +121,7 @@ impl AppView {
                             .border_1()
                             .border_color(rgb(th.border))
                             .bg(rgb(th.panel))
-                            .children(self.logs.iter().map(|entry| {
+                            .children(self.logs.iter().enumerate().map(|(idx, entry)| {
                                 let color = match entry.level {
                                     LogLevel::Info => th.blue,
                                     LogLevel::Hint => th.muted,
@@ -113,10 +137,61 @@ impl AppView {
                                     LogLevel::Warn | LogLevel::Error => "[!]",
                                     LogLevel::Cancel => "[x]",
                                 };
-                                div()
+                                let line = format!("{prefix} {}", entry.text);
+                                let segments = log_line_segments(&line);
+                                if !segments.iter().any(|(_, is_link)| *is_link) {
+                                    return div()
+                                        .text_xs()
+                                        .text_color(rgb(color))
+                                        .child(line);
+                                }
+                                // Строка содержит URL: рендерим её сегментами,
+                                // чтобы ссылки были кликабельны прямо в логах.
+                                let mut row = div()
                                     .text_xs()
-                                    .text_color(rgb(color))
-                                    .child(format!("{prefix} {}", entry.text))
+                                    .flex()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .text_color(rgb(color));
+                                for (seg_idx, (segment, is_link)) in
+                                    segments.iter().enumerate()
+                                {
+                                    let segment = segment.trim();
+                                    if segment.is_empty() {
+                                        continue;
+                                    }
+                                    if *is_link {
+                                        let url = segment.to_string();
+                                        let id = format!("log-link-{idx}-{seg_idx}");
+                                        row = row.child(
+                                            div()
+                                                .id(id)
+                                                .underline()
+                                                .text_color(rgb(th.blue))
+                                                .cursor_pointer()
+                                                .hover(|style| style.opacity(0.8))
+                                                .child(url.clone())
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    if open::that(url.as_str()).is_ok() {
+                                                        this.push_log(
+                                                            LogLevel::Ok,
+                                                            &format!("Opening: {url}"),
+                                                        );
+                                                    } else {
+                                                        this.push_log(
+                                                            LogLevel::Error,
+                                                            &format!("Could not open link: {url}"),
+                                                        );
+                                                    }
+                                                    cx.notify();
+                                                })),
+                                        );
+                                    } else {
+                                        row = row.child(div().child(segment.to_string()));
+                                    }
+                                }
+                                row
                             })),
                     ),
             );

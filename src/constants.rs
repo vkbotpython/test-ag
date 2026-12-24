@@ -16,4 +16,4 @@ pub const SOURCEFORGE_FILES_URL: &str =
 pub const SOURCEFORGE_RSS_URL: &str =
     "https://sourceforge.net/projects/open-antigravity-patcher/rss?path=/";
 pub const RELEASES_URL: &str = SOURCEFORGE_FILES_URL;
-pub const GOIDA_VPN_URL: &str = "https://github.com/AvenCores/goida-vpn-configs";
+pub const GOIDA_VPN_URL: &str = "https://gitlab.com/avencores/goida-vpn-configs";
