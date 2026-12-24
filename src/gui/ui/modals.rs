@@ -61,52 +61,124 @@ impl AppView {
                 let title = self.tr("Confirmation", "Подтверждение");
                 let no_label = self.tr("No", "Нет");
                 let yes_label = self.tr("Yes", "Да");
-                div()
+                let question_text = self.lang.tr_worker(question).into_owned();
+
+                let header = div()
                     .flex()
-                    .flex_col()
-                    .gap_4()
-                    .p_6()
-                    .w(px(520.))
-                    .rounded_2xl()
-                    .border_1()
-                    .border_color(rgb(th.border))
-                    .bg(rgb(th.panel_2))
-                    .shadow(modal_shadow(th))
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .w(px(46.))
+                            .h(px(46.))
+                            .rounded_xl()
+                            .flex_none()
+                            .border_1()
+                            .border_color(rgb(th.border))
+                            .bg(rgb(th.blue_soft))
+                            .child(
+                                svg()
+                                    .data(icons::QUESTION)
+                                    .w(px(24.))
+                                    .h(px(24.))
+                                    .text_color(rgb(th.blue)),
+                            ),
+                    )
                     .child(
                         div()
                             .text_lg()
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(th.text))
                             .child(title),
-                    )
+                    );
+
+                let question_card = div()
+                    .mt_5()
+                    .px_4()
+                    .py_3()
+                    .rounded_xl()
+                    .border_1()
+                    .border_color(rgb(th.border))
+                    .bg(rgb(th.panel))
+                    .text_sm()
+                    .text_color(rgb(th.text))
+                    .child(question_text);
+
+                let footer = div()
+                    .mt_5()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap_2()
                     .child(
                         div()
-                            .text_sm()
-                            .text_color(rgb(th.text))
-                            .child(question.clone()),
-                    )
-                    .child(
-                        div()
+                            .id("modal-no")
                             .flex()
-                            .justify_end()
+                            .items_center()
                             .gap_2()
-                            .child(
-                                button("modal-no", no_label, th.neutral_btn, th.text).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        let _ = reply_no.send_blocking(false);
-                                        this.close_modal(cx);
-                                    }),
-                                ),
-                            )
-                            .child(
-                                button("modal-yes", yes_label, th.green, th.on_accent).on_click(
-                                    cx.listener(move |this, _, _, cx| {
-                                        let _ = reply_yes.send_blocking(true);
-                                        this.close_modal(cx);
-                                    }),
-                                ),
-                            ),
+                            .px_4()
+                            .py_2()
+                            .rounded_lg()
+                            .border_1()
+                            .border_color(rgb(th.border))
+                            .bg(rgb(th.dark_btn))
+                            .cursor_pointer()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(th.text))
+                            .hover(|style| style.bg(rgb(th.hover_bg)))
+                            .child(div().text_lg().text_color(rgb(th.muted)).child("×"))
+                            .child(no_label)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = reply_no.send_blocking(false);
+                                this.close_modal(cx);
+                            })),
                     )
+                    .child(
+                        div()
+                            .id("modal-yes")
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .px_4()
+                            .py_2()
+                            .rounded_lg()
+                            .bg(rgb(th.green))
+                            .cursor_pointer()
+                            .text_sm()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(th.on_accent))
+                            .hover(|style| style.opacity(0.9))
+                            .child(
+                                svg()
+                                    .data(icons::CHECK)
+                                    .w(px(15.))
+                                    .h(px(15.))
+                                    .text_color(rgb(th.on_accent)),
+                            )
+                            .child(yes_label)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let _ = reply_yes.send_blocking(true);
+                                this.close_modal(cx);
+                            })),
+                    );
+
+                div()
+                    .flex()
+                    .flex_col()
+                    .p_6()
+                    .w(px(480.))
+                    .rounded_2xl()
+                    .border_1()
+                    .border_color(rgb(th.border))
+                    .bg(rgb(th.panel_2))
+                    .shadow(modal_shadow(th))
+                    .child(header)
+                    .child(question_card)
+                    .child(footer)
             }
             Modal::Captcha {
                 message,
@@ -136,7 +208,7 @@ impl AppView {
                     div()
                         .text_sm()
                         .text_color(rgb(th.text))
-                        .child(message.clone()),
+                        .child(self.lang.tr_worker(message).into_owned()),
                 )
                 .child(div().text_sm().text_color(rgb(th.muted)).child(self.tr(
                     "Solve the math expression. Leave empty to cancel.",
