@@ -6,7 +6,7 @@ use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, ScrollHandle, Wind
 
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
-use open_ag_patcher::constants::{REPOSITORY_URL, VERSION};
+use open_ag_patcher::constants::{GOIDA_VPN_URL, REPOSITORY_URL, VERSION};
 use open_ag_patcher::ide::discovery::{
     check_ag_version, find_install_root, find_main_js, resolve_target_path,
 };
@@ -128,6 +128,7 @@ pub struct AppView {
     pub(crate) modal: Option<Modal>,
     pub(crate) busy: bool,
     pub(crate) update_checking: bool,
+    update_check_silent: bool,
     pub(crate) update_result: Option<UpdateResult>,
     pub(crate) input_focus: FocusHandle,
     pub(crate) focus_input_next: bool,
@@ -454,6 +455,7 @@ impl AppView {
             modal: None,
             busy: false,
             update_checking: false,
+            update_check_silent: false,
             update_result: get_last_update_result(),
             input_focus,
             focus_input_next: false,
@@ -613,7 +615,14 @@ impl AppView {
             }
             WorkerEvent::UpdateDone(result) => {
                 self.update_checking = false;
+                let network_error = result == UpdateResult::NetworkError;
+                let silent = self.update_check_silent;
                 self.update_result = Some(result);
+                // Тихая фоновая проверка не печатает предупреждение сама —
+                // логируем его здесь, чтобы ссылка на VPN-конфиги не потерялась.
+                if network_error && silent {
+                    self.log_update_network_error(cx);
+                }
             }
         }
         cx.notify();
@@ -624,6 +633,7 @@ impl AppView {
             return;
         }
         self.update_checking = true;
+        self.update_check_silent = silent;
         let (tx, rx) = async_channel::unbounded::<WorkerEvent>();
         let worker_tx = tx.clone();
         std::thread::spawn(move || {
@@ -647,6 +657,30 @@ impl AppView {
             }
         })
         .detach();
+    }
+
+    /// Пишет в лог рекомендацию включить VPN со ссылкой на бесплатные конфиги,
+    /// когда фоновая (тихая) проверка обновлений завершилась сетевой ошибкой.
+    fn log_update_network_error(&mut self, cx: &mut Context<Self>) {
+        let warn = self.tr(
+            "Could not check for updates (network error).",
+            "Не удалось проверить обновления (ошибка сети).",
+        );
+        self.push_log(LogLevel::Warn, warn, cx);
+        let hint = self.tr(
+            "Recommendation: turn on VPN to connect to SourceForge and check for updates.",
+            "Рекомендация: включите VPN, чтобы подключиться к SourceForge и проверить обновления.",
+        );
+        self.push_log(LogLevel::Hint, hint, cx);
+        let configs = match self.lang {
+            Lang::Ru => format!(
+                "Бесплатные VPN-конфигурации: {GOIDA_VPN_URL} (автообновляемые V2Ray/VLESS/Hysteria конфиги от AvenCores)"
+            ),
+            Lang::En => format!(
+                "Free VPN configs: {GOIDA_VPN_URL} (auto-updated V2Ray/VLESS/Hysteria configs by AvenCores)"
+            ),
+        };
+        self.push_log(LogLevel::Hint, &configs, cx);
     }
 
     pub(crate) fn ensure_discovered(&mut self) {
