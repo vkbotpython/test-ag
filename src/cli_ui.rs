@@ -93,9 +93,86 @@ fn detect_caps() -> ConsoleCaps {
     }
 }
 
+/// Attaches the GUI-subsystem binary to a console for CLI modes on Windows.
+///
+/// The executable is built with `windows_subsystem = "windows"` so launching it
+/// from Explorer (including before the UAC elevation) never flashes a console
+/// window. When a CLI command is requested, attach to the parent terminal, or
+/// allocate a console if there is none (e.g. `--cli` launched by double click).
+#[cfg(windows)]
+fn ensure_console() {
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AllocConsole, AttachConsole, GetConsoleWindow, GetStdHandle,
+        STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle,
+    };
+
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+
+    let valid = |handle: windows_sys::Win32::Foundation::HANDLE| {
+        !handle.is_null() && handle != INVALID_HANDLE_VALUE
+    };
+    let has_redirected_std_io = unsafe {
+        valid(GetStdHandle(STD_INPUT_HANDLE))
+            || valid(GetStdHandle(STD_OUTPUT_HANDLE))
+            || valid(GetStdHandle(STD_ERROR_HANDLE))
+    };
+
+    let attached = unsafe {
+        if !GetConsoleWindow().is_null() {
+            true
+        } else if AttachConsole(ATTACH_PARENT_PROCESS) != 0 {
+            true
+        } else if has_redirected_std_io {
+            // Piped/redirected CLI invocation without a parent console:
+            // keep inherited handles and do not spawn a new console window.
+            false
+        } else {
+            AllocConsole() != 0
+        }
+    };
+    if !attached {
+        return;
+    }
+
+    let bind = |std_id: u32, device: &str| {
+        unsafe {
+            let existing = GetStdHandle(std_id);
+            if !existing.is_null() && existing != INVALID_HANDLE_VALUE {
+                return;
+            }
+            let name: Vec<u16> = device.encode_utf16().chain([0]).collect();
+            let handle = CreateFileW(
+                name.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                0,
+                std::ptr::null_mut(),
+            );
+            if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+                SetStdHandle(std_id, handle);
+            }
+        }
+    };
+
+    bind(STD_OUTPUT_HANDLE, "CONOUT$");
+    bind(STD_ERROR_HANDLE, "CONOUT$");
+    bind(STD_INPUT_HANDLE, "CONIN$");
+}
+
+#[cfg(not(windows))]
+fn ensure_console() {}
+
 /// Initializes console capabilities once (UTF-8 code page and ANSI output on
 /// Windows, TTY/color detection on all platforms).
 pub fn setup_console() {
+    ensure_console();
     let _ = CONSOLE.get_or_init(detect_caps);
 }
 

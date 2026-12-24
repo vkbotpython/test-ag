@@ -1,4 +1,5 @@
 ﻿#![cfg_attr(target_family = "wasm", no_main)]
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod cli;
 mod cli_ui;
@@ -14,61 +15,6 @@ use open_ag_patcher::constants::VERSION;
 use crate::gui::app::AppView;
 use crate::gui::i18n::Lang;
 use crate::gui::settings::load_settings;
-
-#[cfg(not(any(windows, unix)))]
-fn is_admin_platform() -> bool {
-    true
-}
-
-#[cfg(windows)]
-fn console_is_owned() -> bool {
-    use windows_sys::Win32::System::Console::GetConsoleProcessList;
-    unsafe {
-        let mut pids = [0u32; 2];
-        GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) <= 1
-    }
-}
-
-#[cfg(not(windows))]
-fn console_is_owned() -> bool {
-    false
-}
-
-#[cfg(windows)]
-fn hide_console_if_owned() {
-    use windows_sys::Win32::System::Console::GetConsoleWindow;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
-    if !console_is_owned() {
-        return;
-    }
-    unsafe {
-        let hwnd = GetConsoleWindow();
-        if !hwnd.is_null() {
-            ShowWindow(hwnd, SW_HIDE);
-        }
-    }
-}
-
-#[cfg(not(windows))]
-fn hide_console_if_owned() {}
-
-#[cfg(windows)]
-fn show_console_if_owned() {
-    use windows_sys::Win32::System::Console::GetConsoleWindow;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOW, ShowWindow};
-    if !console_is_owned() {
-        return;
-    }
-    unsafe {
-        let hwnd = GetConsoleWindow();
-        if !hwnd.is_null() {
-            ShowWindow(hwnd, SW_SHOW);
-        }
-    }
-}
-
-#[cfg(not(windows))]
-fn show_console_if_owned() {}
 
 fn gui_unavailable_reason() -> Option<String> {
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -149,11 +95,10 @@ fn main() -> std::process::ExitCode {
             }
         }
 
-        hide_console_if_owned();
         match launch_gui(parsed.gui_initial_arg(), parsed.gui_lang()) {
             Ok(()) => return std::process::ExitCode::SUCCESS,
             Err(err) => {
-                show_console_if_owned();
+                cli_ui::setup_console();
                 eprintln!(
                     "{}: {err}",
                     if parsed.lang == Lang::Ru {
