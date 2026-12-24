@@ -136,14 +136,14 @@ pub struct AppView {
     pub(crate) lang: Lang,
     pub(crate) theme_kind: ThemeKind,
     pub(crate) about_copied: bool,
-    pub(crate) copy_generation: u64,
     pub(crate) modal_seq: u64,
     pub(crate) targets_scroll: ScrollHandle,
-    logs_anim_running: bool,
     theme_transition: Option<ThemeTransition>,
-    theme_generation: u64,
     lang_transition: Option<LangTransition>,
-    lang_generation: u64,
+    /// Запущен ли сейчас общий драйвер покадровых обновлений.
+    anim_driver_running: bool,
+    /// Когда был показан бейдж «скопировано»; двигает его таймер автоскрытия.
+    copy_started: Option<Instant>,
 }
 
 impl AppView {
@@ -205,26 +205,109 @@ impl AppView {
         shift
     }
 
-    fn start_boot_animation(&self, cx: &mut Context<Self>) {
+    /// Единый драйвер покадрового обновления всех таймеров и анимаций:
+    /// загрузочного затухания, перехода темы, перехода языка, появления
+    /// записей лога и бейджа «скопировано». Работает, пока активна хотя бы
+    /// одна анимация, и не зависит от того, в фокусе ли окно: кадры
+    /// продолжаются и для неактивного окна.
+    fn start_anim_driver(&mut self, cx: &mut Context<Self>) {
+        if self.anim_driver_running {
+            return;
+        }
+        if !self.any_animation_active(cx) {
+            return;
+        }
+        self.anim_driver_running = true;
         cx.spawn(async move |this, cx| {
-            let total = Duration::from_secs_f32(BOOT_ANIM_SECS);
             loop {
                 cx.background_executor()
                     .timer(Duration::from_millis(FRAME_MS))
                     .await;
-                let mut done = false;
+                let mut stop = false;
                 let ok = this.update(cx, |this, cx| {
-                    if this.started_at.elapsed() >= total {
-                        done = true;
+                    this.step_animations();
+                    if !this.any_animation_active(cx) {
+                        this.anim_driver_running = false;
+                        stop = true;
                     }
                     cx.notify();
                 });
-                if done || ok.is_err() {
+                if stop || ok.is_err() {
                     break;
                 }
             }
         })
         .detach();
+    }
+
+    /// Тикер таймера сессии: раз в секунду перерисовывает интерфейс, чтобы
+    /// «Сессия: Nс» в футере продолжала считать реальное время — и когда
+    /// окно не в фокусе, и когда другие анимации сейчас не идут.
+    fn start_session_tick(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_secs(1))
+                    .await;
+                let ok = this.update(cx, |_, cx| {
+                    cx.notify();
+                });
+                if ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Есть ли сейчас активные анимации/таймеры, которым нужны покадровые
+    /// обновления.
+    fn any_animation_active(&self, cx: &Context<Self>) -> bool {
+        let boot_active = self.started_at.elapsed() < Duration::from_secs_f32(BOOT_ANIM_SECS);
+        let theme_active = self.theme_transition.is_some();
+        let lang_active = self.lang_transition.is_some();
+        let logs_active = !cx.reduce_motion()
+            && self.logs.last().is_some_and(|entry| {
+                entry.born_at.elapsed() < Duration::from_secs_f32(LOG_ANIM_SECS)
+            });
+        let copy_active = self.about_copied;
+        boot_active || theme_active || lang_active || logs_active || copy_active
+    }
+
+    /// Продвигает состояния анимаций на один кадр: завершает переход темы и
+    /// перехода языка, меняет язык на середине перехода языка и сбрасывает
+    /// бейдж «скопировано».
+    fn step_animations(&mut self) {
+        let theme_done = self.theme_transition.as_ref().is_some_and(|t| {
+            t.started.elapsed() >= Duration::from_secs_f32(THEME_ANIM_SECS)
+        });
+        if theme_done {
+            self.theme_transition = None;
+        }
+        if let Some((swapped, target, elapsed)) =
+            self.lang_transition.as_ref().map(|t| (t.swapped, t.target, t.started.elapsed()))
+        {
+            let swap_at = Duration::from_secs_f32(LANG_FADE_OUT_SECS);
+            let total = Duration::from_secs_f32(LANG_FADE_OUT_SECS + LANG_FADE_IN_SECS);
+            if !swapped && elapsed >= swap_at {
+                self.lang = target;
+                save_settings(self.lang, self.theme_kind);
+                if let Some(t) = &mut self.lang_transition {
+                    t.swapped = true;
+                }
+            }
+            if elapsed >= total {
+                self.lang_transition = None;
+            }
+        }
+        if self.about_copied
+            && self
+                .copy_started
+                .is_some_and(|started| started.elapsed() >= Duration::from_millis(1800))
+        {
+            self.about_copied = false;
+            self.copy_started = None;
+        }
     }
 
     pub(crate) fn set_lang(&mut self, lang: Lang, cx: &mut Context<Self>) {
@@ -235,7 +318,6 @@ impl AppView {
                 .is_some_and(|t| t.target != lang)
             {
                 self.lang_transition = None;
-                self.lang_generation = self.lang_generation.wrapping_add(1);
                 cx.notify();
             }
             return;
@@ -249,7 +331,6 @@ impl AppView {
         }
         if cx.reduce_motion() {
             self.lang_transition = None;
-            self.lang_generation = self.lang_generation.wrapping_add(1);
             self.lang = lang;
             save_settings(self.lang, self.theme_kind);
             cx.notify();
@@ -260,48 +341,7 @@ impl AppView {
             started: Instant::now(),
             swapped: false,
         });
-        self.lang_generation = self.lang_generation.wrapping_add(1);
-        let generation = self.lang_generation;
-        cx.spawn(async move |this, cx| {
-            let total = Duration::from_secs_f32(LANG_FADE_OUT_SECS + LANG_FADE_IN_SECS);
-            let swap_at = Duration::from_secs_f32(LANG_FADE_OUT_SECS);
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(FRAME_MS))
-                    .await;
-                let mut done = false;
-                let ok = this.update(cx, |this, cx| {
-                    if this.lang_generation != generation {
-                        done = true;
-                        return;
-                    }
-                    let Some(transition) = this.lang_transition.as_mut() else {
-                        done = true;
-                        return;
-                    };
-                    let elapsed = transition.started.elapsed();
-                    let target = transition.target;
-                    let mut swapped_now = false;
-                    if !transition.swapped && elapsed >= swap_at {
-                        transition.swapped = true;
-                        swapped_now = true;
-                    }
-                    if swapped_now {
-                        this.lang = target;
-                        save_settings(this.lang, this.theme_kind);
-                    }
-                    if elapsed >= total {
-                        this.lang_transition = None;
-                        done = true;
-                    }
-                    cx.notify();
-                });
-                if done || ok.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
+        self.start_anim_driver(cx);
         cx.notify();
     }
 
@@ -309,8 +349,6 @@ impl AppView {
         let from = self.theme();
         self.theme_kind = self.theme_kind.toggled();
         save_settings(self.lang, self.theme_kind);
-        self.theme_generation = self.theme_generation.wrapping_add(1);
-        let generation = self.theme_generation;
         if cx.reduce_motion() {
             self.theme_transition = None;
             cx.notify();
@@ -320,34 +358,7 @@ impl AppView {
             from,
             started: Instant::now(),
         });
-        cx.spawn(async move |this, cx| {
-            let total = Duration::from_secs_f32(THEME_ANIM_SECS);
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(FRAME_MS))
-                    .await;
-                let mut done = false;
-                let ok = this.update(cx, |this, cx| {
-                    if this.theme_generation != generation {
-                        done = true;
-                        return;
-                    }
-                    if this
-                        .theme_transition
-                        .as_ref()
-                        .is_some_and(|transition| transition.started.elapsed() >= total)
-                    {
-                        this.theme_transition = None;
-                        done = true;
-                    }
-                    cx.notify();
-                });
-                if done || ok.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
+        self.start_anim_driver(cx);
         cx.notify();
     }
 
@@ -361,22 +372,11 @@ impl AppView {
     pub(crate) fn copy_card_number(&mut self, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(CARD_NUMBER_DIGITS.to_string()));
         self.about_copied = true;
+        // Автоскрытие бейджа теперь драйвит общий драйвер анимаций
+        // (см. [`Self::step_animations`]) — без отдельного таймера.
+        self.copy_started = Some(Instant::now());
         self.push_log(LogLevel::Ok, self.lang.t(Text::CardCopied), cx);
-        self.copy_generation = self.copy_generation.wrapping_add(1);
-        let generation = self.copy_generation;
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1800))
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                if this.copy_generation == generation {
-                    this.about_copied = false;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
     }
 
     pub(crate) fn new(
@@ -456,14 +456,12 @@ impl AppView {
             lang,
             theme_kind,
             about_copied: false,
-            copy_generation: 0,
             modal_seq: 0,
             targets_scroll: ScrollHandle::new(),
-            logs_anim_running: false,
             theme_transition: None,
-            theme_generation: 0,
             lang_transition: None,
-            lang_generation: 0,
+            anim_driver_running: false,
+            copy_started: None,
         };
         view.push_log(
             LogLevel::Info,
@@ -476,7 +474,9 @@ impl AppView {
             view.push_log(LogLevel::Warn, view.tr(Text::SudoHint), cx);
         }
         view.start_update_check(cx, true);
-        view.start_boot_animation(cx);
+        view.start_anim_driver(cx);
+        // Таймер сессии должен тикать всегда и независимо от фокуса окна.
+        view.start_session_tick(cx);
         window.focus(&view.input_focus, cx);
         view
     }
@@ -493,39 +493,9 @@ impl AppView {
         if self.logs.len() > 400 {
             self.logs.truncate(400);
         }
-        if !self.logs_anim_running && !cx.reduce_motion() {
-            self.start_logs_animation(cx);
-        }
-    }
-
-    /// Пока новые записи лога анимируются, кадры обновляются через таймер —
-    /// по тому же принципу, что и [`Self::start_boot_animation`].
-    fn start_logs_animation(&mut self, cx: &mut Context<Self>) {
-        self.logs_anim_running = true;
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(FRAME_MS))
-                    .await;
-                let mut done = false;
-                let ok = this.update(cx, |this, cx| {
-                    // Записки вставляются в начало, поэтому последняя —
-                    // самая старая: если она устоялась, анимировать нечего.
-                    let settled = this.logs.last().map_or(true, |entry| {
-                        entry.born_at.elapsed().as_secs_f32() >= LOG_ANIM_SECS
-                    });
-                    if settled {
-                        this.logs_anim_running = false;
-                        done = true;
-                    }
-                    cx.notify();
-                });
-                if done || ok.is_err() {
-                    break;
-                }
-            }
-        })
-        .detach();
+        // Появление новых записей анимируется общим драйвером анимаций —
+        // независимо от того, в фокусе ли окно.
+        self.start_anim_driver(cx);
     }
 
     pub(crate) fn refresh_cards(&mut self) {
