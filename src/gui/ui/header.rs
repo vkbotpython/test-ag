@@ -7,7 +7,7 @@ use crate::gui::app::AppView;
 use crate::gui::i18n::Lang;
 use crate::gui::icons;
 use crate::gui::theme::ThemeKind;
-use crate::gui::ui::widgets::{icon_button, lang_button, pill};
+use crate::gui::ui::widgets::{icon_button, lang_button, pill, toolbar_divider, toolbar_icon_button};
 
 /// Small floating view shown as a tooltip above the icon-only header buttons so
 /// their meaning stays discoverable without consuming horizontal space.
@@ -79,6 +79,7 @@ impl AppView {
         let repo_label = self.tr("Open GitLab", "Открыть GitLab");
         let lang_label_ru = self.tr("RU", "RU");
         let lang_label_en = self.tr("EN", "EN");
+        let theme_label = self.tr("Toggle theme", "Сменить тему");
 
         // Shared tooltip styling so the icon buttons stay self-explanatory.
         let tip_bg = th.panel_2;
@@ -122,11 +123,19 @@ impl AppView {
                     ))),
             )
             .child(
+                // One segmented toolbar holding every header action: the
+                // primary update button and info links on the left, language
+                // and appearance controls on the right, split by a divider.
                 div()
                     .flex()
                     .items_center()
                     .flex_none()
-                    .gap_2()
+                    .gap_1()
+                    .p_1()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(rgb(th.border))
+                    .bg(rgb(th.panel_2))
                     .child(
                         icon_button("btn-update", icons::REFRESH, th.on_accent, th.blue, th.blue)
                             .tooltip(move |_window, cx| {
@@ -140,7 +149,7 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.on_check_updates(cx))),
                     )
                     .child(
-                        icon_button("btn-repo", icons::GITLAB, th.text, th.neutral_btn, th.border)
+                        toolbar_icon_button("btn-repo", icons::GITLAB, th.text, th.hover_bg)
                             .tooltip(move |_window, cx| {
                                 AnyView::from(cx.new(|_| HeaderTooltip {
                                     text: SharedString::from(repo_label),
@@ -152,7 +161,7 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.on_open_repo(cx))),
                     )
                     .child(
-                        icon_button("btn-about", icons::INFO, th.text, th.neutral_btn, th.border)
+                        toolbar_icon_button("btn-about", icons::INFO, th.text, th.hover_bg)
                             .tooltip(move |_window, cx| {
                                 AnyView::from(cx.new(|_| HeaderTooltip {
                                     text: SharedString::from(about_label),
@@ -163,43 +172,30 @@ impl AppView {
                             })
                             .on_click(cx.listener(|this, _, _, cx| this.open_about(cx))),
                     )
+                    .child(toolbar_divider(th.border))
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .p_1()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(rgb(th.border))
-                            .bg(rgb(th.panel_2))
-                            .child(
-                                lang_button(
-                                    "lang-ru",
-                                    Lang::Ru,
-                                    lang_label_ru,
-                                    self.lang == Lang::Ru,
-                                    th,
-                                )
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.set_lang(Lang::Ru, cx)),
-                                ),
-                            )
-                            .child(
-                                lang_button(
-                                    "lang-en",
-                                    Lang::En,
-                                    lang_label_en,
-                                    self.lang == Lang::En,
-                                    th,
-                                )
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.set_lang(Lang::En, cx)),
-                                ),
-                            ),
+                        lang_button(
+                            "lang-ru",
+                            Lang::Ru,
+                            lang_label_ru,
+                            self.lang == Lang::Ru,
+                            th,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::Ru, cx))),
                     )
                     .child(
-                        icon_button(
+                        lang_button(
+                            "lang-en",
+                            Lang::En,
+                            lang_label_en,
+                            self.lang == Lang::En,
+                            th,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::En, cx))),
+                    )
+                    .child(toolbar_divider(th.border))
+                    .child(
+                        toolbar_icon_button(
                             "btn-theme",
                             if self.theme_kind == ThemeKind::Dark {
                                 icons::SUN
@@ -207,9 +203,16 @@ impl AppView {
                                 icons::MOON
                             },
                             th.text,
-                            th.neutral_btn,
-                            th.border,
+                            th.hover_bg,
                         )
+                        .tooltip(move |_window, cx| {
+                            AnyView::from(cx.new(|_| HeaderTooltip {
+                                text: SharedString::from(theme_label),
+                                bg: tip_bg,
+                                fg: tip_fg,
+                                border: tip_border,
+                            }))
+                        })
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
                     ),
             )

@@ -64,6 +64,43 @@ pub(crate) fn icon_button(
         )
 }
 
+/// Flat icon button for the segmented header toolbar: no border of its own,
+/// it blends into the toolbar container and highlights only on hover.
+pub(crate) fn toolbar_icon_button(
+    id: &'static str,
+    icon_data: &'static [u8],
+    icon_color: u32,
+    hover_bg: u32,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .w(px(36.))
+        .h(px(36.))
+        .rounded_md()
+        .cursor_pointer()
+        .hover(move |style| style.bg(rgb(hover_bg)))
+        .child(
+            svg()
+                .data(icon_data)
+                .w(px(18.))
+                .h(px(18.))
+                .text_color(rgb(icon_color)),
+        )
+}
+
+/// Thin vertical separator that splits logical groups inside the header toolbar.
+pub(crate) fn toolbar_divider(color: u32) -> Div {
+    div()
+        .w(px(1.))
+        .h(px(22.))
+        .rounded_full()
+        .bg(rgb(color))
+        .flex_none()
+}
+
 pub(crate) fn flag_icon(lang: Lang) -> Div {
     match lang {
         Lang::Ru => div()
@@ -104,6 +141,8 @@ pub(crate) fn flag_icon(lang: Lang) -> Div {
     }
 }
 
+/// Language segment for the header toolbar: highlighted when active, flat and
+/// hover-aware otherwise. Sized to match the toolbar icon buttons.
 pub(crate) fn lang_button(
     id: &'static str,
     lang: Lang,
@@ -111,19 +150,23 @@ pub(crate) fn lang_button(
     selected: bool,
     th: Theme,
 ) -> Stateful<Div> {
-    div()
+    let button = div()
         .id(id)
         .flex()
         .items_center()
         .gap_1()
         .px_2()
-        .py_1()
+        .h(px(36.))
         .rounded_md()
-        .border_1()
-        .border_color(rgb(if selected { th.blue } else { th.border }))
-        .bg(rgb(if selected { th.pill_bg } else { th.panel_2 }))
-        .cursor_pointer()
-        .hover(|style| style.opacity(0.85))
+        .cursor_pointer();
+    let button = if selected {
+        button.bg(rgb(th.blue_soft))
+    } else {
+        button
+            .bg(rgb(th.panel_2))
+            .hover(move |style| style.bg(rgb(th.hover_bg)))
+    };
+    button
         .child(flag_icon(lang))
         .child(
             div()
