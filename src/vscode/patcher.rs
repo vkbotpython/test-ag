@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 
 use crate::interaction::{Interaction, OpReport};
-use crate::utils::file::{file_hash, file_size, fix_posix_permissions, format_bytes};
+use crate::utils::file::{
+    file_hash, file_size, fix_posix_permissions, format_bytes, remove_backup_after_restore,
+};
 use crate::utils::update::handle_patch_failure;
 use crate::vscode::discovery::{describe_gemini_binary_path, find_extension_js, find_gemini_antigravity_binary};
 
@@ -421,6 +423,7 @@ pub fn do_restore_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Opti
             return None;
         }
     }
+    remove_backup_after_restore(&bak, ui);
     let hash_after = file_hash(path).unwrap_or_default();
     let mut rows = vec![(
         "Target".to_string(),

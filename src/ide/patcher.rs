@@ -13,7 +13,8 @@ use crate::utils::admin::terminate_processes;
 use crate::utils::captcha::confirm_with_captcha;
 use crate::utils::file::{
     ensure_macos_writable, file_hash, file_size, find_app_bundle, fix_posix_permissions,
-    format_bytes, remove_macos_immutable_flags, remove_macos_quarantine, resign_macos_bundle,
+    format_bytes, remove_backup_after_restore, remove_macos_immutable_flags,
+    remove_macos_quarantine, resign_macos_bundle,
 };
 use crate::utils::update::handle_patch_failure;
 
@@ -565,6 +566,9 @@ pub fn do_restore(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport>
             return None;
         }
     }
+
+    // Оригинал восстановлен — резервная копия больше не нужна.
+    remove_backup_after_restore(&backup_path, ui);
 
     for c in ide_cache_dirs() {
         if c.is_dir() {

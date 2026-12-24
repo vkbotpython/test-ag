@@ -10,7 +10,7 @@ use crate::utils::atomic::apply_patches_to_data;
 use crate::utils::binary::{is_locked, make_literal_backup, write_binary};
 use crate::utils::file::{
     ensure_macos_writable, file_hash, file_size, fix_posix_permissions, format_bytes,
-    resign_macos_binary, resign_macos_bundle,
+    remove_backup_after_restore, resign_macos_binary, resign_macos_bundle,
 };
 pub use crate::utils::literal::{GATE, NEW, OLD, get_status};
 use crate::utils::literal::{count_subslice, offsets_of, replace_subslice};
@@ -253,6 +253,7 @@ pub fn do_restore_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport>
             return None;
         }
         fix_posix_permissions(path);
+        remove_backup_after_restore(&bak, ui);
         "backup".to_string()
     } else {
         let mut data = match fs::read(path) {

@@ -140,6 +140,18 @@ pub fn backup_json_file(path: &Path) -> String {
     backup_path.to_string_lossy().to_string()
 }
 
+/// Удаляет файл резервной копии после успешного восстановления оригинала.
+/// Не фатально: при ошибке удаления только сообщает предупреждение.
+pub fn remove_backup_after_restore(bak: &Path, ui: &dyn Interaction) {
+    if !bak.exists() {
+        return;
+    }
+    match fs::remove_file(bak) {
+        Ok(()) => ui.hint("Backup file removed."),
+        Err(e) => ui.warn(&format!("Could not remove backup: {e}")),
+    }
+}
+
 pub fn find_app_bundle(path: &Path) -> PathBuf {
     let abs = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let mut p: &Path = &abs;
