@@ -1,6 +1,8 @@
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, svg};
 
-use open_ag_patcher::constants::{REPOSITORY_URL, VERSION};
+use open_ag_patcher::constants::{
+    AG_UNBLOCK_RS_URL, ELIGIBILITY_PATCHER_URL, REPOSITORY_URL, VERSION,
+};
 
 use crate::gui::app::AppView;
 use crate::gui::constants::CARD_NUMBER;
@@ -78,10 +80,12 @@ impl AppView {
             icons::COPY
         };
 
-        let license = self.tr(
-            "GPL-3.0 License · Based on eligibility-antigravity-patcher (MIT) and ag-unblock-rs (GPL-3.0)",
-            "Лицензия GPL-3.0 · На основе eligibility-antigravity-patcher (MIT) и ag-unblock-rs (GPL-3.0)",
+        let license_prefix = self.tr(
+            "GPL-3.0 License · Based on ",
+            "Лицензия GPL-3.0 · На основе ",
         );
+        let license_mid = self.tr(" (MIT) and ", " (MIT) и ");
+        let license_suffix = self.tr(" (GPL-3.0)", " (GPL-3.0)");
 
         div()
             .flex()
@@ -411,7 +415,42 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.copy_card_number(cx))),
                     ),
             )
-            .child(div().text_xs().text_color(rgb(th.muted)).child(license))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .text_xs()
+                    .text_color(rgb(th.muted))
+                    .child(license_prefix)
+                    .child(
+                        div()
+                            .id("about-license-eligibility")
+                            .text_color(rgb(th.blue))
+                            .underline()
+                            .cursor_pointer()
+                            .hover(|style| style.opacity(0.8))
+                            .child("eligibility-antigravity-patcher")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_link(ELIGIBILITY_PATCHER_URL, cx)
+                            })),
+                    )
+                    .child(license_mid)
+                    .child(
+                        div()
+                            .id("about-license-ag-unblock")
+                            .text_color(rgb(th.blue))
+                            .underline()
+                            .cursor_pointer()
+                            .hover(|style| style.opacity(0.8))
+                            .child("ag-unblock-rs")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_link(AG_UNBLOCK_RS_URL, cx)
+                            })),
+                    )
+                    .child(license_suffix),
+            )
             .child(
                 div().flex().justify_end().child(
                     button(

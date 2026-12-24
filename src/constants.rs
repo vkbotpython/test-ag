@@ -17,3 +17,8 @@ pub const SOURCEFORGE_RSS_URL: &str =
     "https://sourceforge.net/projects/open-antigravity-patcher/rss?path=/";
 pub const RELEASES_URL: &str = SOURCEFORGE_FILES_URL;
 pub const GOIDA_VPN_URL: &str = "https://gitlab.com/avencores/goida-vpn-configs";
+
+// Вышестоящие проекты, на основе которых построен патчер
+pub const ELIGIBILITY_PATCHER_URL: &str =
+    "https://github.com/QNIX-Dev/eligibility-antigravity-patcher";
+pub const AG_UNBLOCK_RS_URL: &str = "https://github.com/kilobyt1/ag-unblock-rs";
