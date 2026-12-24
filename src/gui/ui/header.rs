@@ -114,7 +114,15 @@ impl AppView {
                                     .text_color(rgb(th.text))
                                     .child("Open AG Patcher"),
                             )
-                            .child(pill(format!("v{VERSION}"), th.green, th.green_soft))
+                            .child(
+                                pill(format!("v{VERSION}"), th.green, th.green_soft)
+                                    .id("version-pill")
+                                    .cursor_pointer()
+                                    .hover(|style| style.opacity(0.85))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.on_open_version_release(cx)
+                                    })),
+                            )
                             .child(pill(status.0, status.1, th.pill_bg)),
                     )
                     .child(div().text_sm().text_color(rgb(th.muted)).child(self.tr(

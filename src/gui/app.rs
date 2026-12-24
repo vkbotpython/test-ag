@@ -6,7 +6,7 @@ use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, ScrollHandle, Wind
 
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
-use open_ag_patcher::constants::{GOIDA_VPN_URL, REPOSITORY_URL, VERSION};
+use open_ag_patcher::constants::{GOIDA_VPN_URL, REPOSITORY_URL, SOURCEFORGE_FILES_URL, VERSION};
 use open_ag_patcher::ide::discovery::{
     check_ag_version, find_install_root, find_main_js, resolve_target_path,
 };
@@ -351,7 +351,7 @@ impl AppView {
         cx.notify();
     }
 
-    pub(crate) fn open_link(&mut self, url: &'static str, cx: &mut Context<Self>) {
+    pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
         let _ = open::that(url);
         let message = match self.lang {
             Lang::En => format!("Opening: {url}"),
@@ -842,6 +842,12 @@ impl AppView {
 
     pub(crate) fn on_open_repo(&mut self, cx: &mut Context<Self>) {
         self.open_link(REPOSITORY_URL, cx);
+    }
+
+    /// Opens the SourceForge release folder for the current version (e.g. `files/V1.4.0/`).
+    pub(crate) fn on_open_version_release(&mut self, cx: &mut Context<Self>) {
+        let url = format!("{SOURCEFORGE_FILES_URL}V{VERSION}/");
+        self.open_link(&url, cx);
     }
 
     pub(crate) fn open_custom_path(&mut self, kind: PathKind, cx: &mut Context<Self>) {
