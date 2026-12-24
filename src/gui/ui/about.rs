@@ -1,4 +1,6 @@
-use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, svg};
+use std::sync::{Arc, OnceLock};
+
+use gpui::{Context, Div, FontWeight, Image, ImageFormat, div, img, prelude::*, px, rgb, svg};
 
 use open_ag_patcher::constants::{
     AG_UNBLOCK_RS_URL, ELIGIBILITY_PATCHER_URL, REPOSITORY_URL, VERSION,
@@ -109,18 +111,9 @@ impl AppView {
                             .items_center()
                             .gap_3()
                             .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
+                                img(app_icon_image())
                                     .w(px(44.))
-                                    .h(px(44.))
-                                    .rounded_lg()
-                                    .bg(rgb(th.blue))
-                                    .text_lg()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(th.on_accent))
-                                    .child("AG"),
+                                    .h(px(44.)),
                             )
                             .child(
                                 div()
@@ -473,4 +466,17 @@ impl AppView {
                 ),
             )
     }
+}
+
+/// Decoded application icon for the About dialog, cached process-wide so the
+/// ICO is only decoded once no matter how often the modal re-renders.
+fn app_icon_image() -> Arc<Image> {
+    static ICON: OnceLock<Arc<Image>> = OnceLock::new();
+    ICON.get_or_init(|| {
+        Arc::new(Image::from_bytes(
+            ImageFormat::Ico,
+            icons::APP_ICON.to_vec(),
+        ))
+    })
+    .clone()
 }
