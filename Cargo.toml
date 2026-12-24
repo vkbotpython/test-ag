@@ -25,8 +25,8 @@ chrono = "0.4.46"
 rand = "0.10.5"
 which = "8.0.7"
 open = "5.4.5"
-ureq = { version = "3.6.0", features = ["json"] }
-rustls = "0.23.49"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json", "gzip"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-pki-types = "1.16.0"
 webpki-roots = "1.0.12"
 x509-parser = "0.18.1"
@@ -61,7 +61,8 @@ lzma-rs = "0.3.0"
 debug = "limited"
 
 [profile.release]
-lto = "thin"
+opt-level = "z"
+lto = "fat"
 codegen-units = 1
 strip = true
 

@@ -49,7 +49,9 @@ pub fn parse_latest_sourceforge_version(rss: &str) -> Option<String> {
         .max_by(|a, b| compare_versions(a, b))
 }
 
+#[allow(deprecated)]
 fn fetch_latest_release(timeout: u64) -> (Option<String>, Option<String>) {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(timeout)))
         .build()
