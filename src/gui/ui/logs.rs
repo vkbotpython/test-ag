@@ -5,7 +5,7 @@ use regex::Regex;
 
 use open_ag_patcher::interaction::LogLevel;
 
-use crate::gui::app::AppView;
+use crate::gui::app::{AppView, LOG_ANIM_SECS, ease_out_cubic};
 use crate::gui::i18n::Lang;
 use crate::gui::ui::widgets::button;
 
@@ -34,6 +34,7 @@ impl AppView {
     pub(crate) fn render_logs_panel(&self, cx: &mut Context<Self>) -> Div {
         let th = self.theme();
         let clear_label = self.tr("Clear", "Очистить");
+        let reduce_motion = cx.reduce_motion();
         let logs_panel = div()
             .flex()
             .flex_col()
@@ -122,6 +123,15 @@ impl AppView {
                             .border_color(rgb(th.border))
                             .bg(rgb(th.panel))
                             .children(self.logs.iter().enumerate().map(|(idx, entry)| {
+                                // Анимация появления новой записи: плавное
+                                // проявление с выездом сверху вниз.
+                                let t = entry.born_at.elapsed().as_secs_f32() / LOG_ANIM_SECS;
+                                let (opacity, shift) = if !reduce_motion && t < 1.0 {
+                                    let eased = ease_out_cubic(t);
+                                    (eased, (1.0 - eased) * 6.0)
+                                } else {
+                                    (1.0, 0.0)
+                                };
                                 let color = match entry.level {
                                     LogLevel::Info => th.blue,
                                     LogLevel::Hint => th.muted,
@@ -143,6 +153,9 @@ impl AppView {
                                     return div()
                                         .text_xs()
                                         .text_color(rgb(color))
+                                        .relative()
+                                        .top(px(shift))
+                                        .opacity(opacity)
                                         .child(line);
                                 }
                                 // Строка содержит URL: рендерим её сегментами,
@@ -153,7 +166,10 @@ impl AppView {
                                     .flex_row()
                                     .flex_wrap()
                                     .gap_1()
-                                    .text_color(rgb(color));
+                                    .text_color(rgb(color))
+                                    .relative()
+                                    .top(px(shift))
+                                    .opacity(opacity);
                                 for (seg_idx, (segment, is_link)) in
                                     segments.iter().enumerate()
                                 {
@@ -177,11 +193,13 @@ impl AppView {
                                                         this.push_log(
                                                             LogLevel::Ok,
                                                             &format!("Opening: {url}"),
+                                                            cx,
                                                         );
                                                     } else {
                                                         this.push_log(
                                                             LogLevel::Error,
                                                             &format!("Could not open link: {url}"),
+                                                            cx,
                                                         );
                                                     }
                                                     cx.notify();

@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use async_channel::Sender;
 
 use open_ag_patcher::interaction::LogLevel;
@@ -153,6 +155,8 @@ impl PathKind {
 pub struct LogEntry {
     pub level: LogLevel,
     pub text: String,
+    /// Момент появления записи — используется для анимации в панели вывода.
+    pub born_at: Instant,
 }
 
 pub enum Modal {

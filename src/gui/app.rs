@@ -34,9 +34,10 @@ const THEME_ANIM_SECS: f32 = 0.34;
 const BOOT_ANIM_SECS: f32 = 0.42;
 const LANG_FADE_OUT_SECS: f32 = 0.10;
 const LANG_FADE_IN_SECS: f32 = 0.20;
+pub(crate) const LOG_ANIM_SECS: f32 = 0.28;
 const FRAME_MS: u64 = 16;
 
-fn ease_out_cubic(t: f32) -> f32 {
+pub(crate) fn ease_out_cubic(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     let inv = 1.0 - t;
     1.0 - inv * inv * inv
@@ -137,6 +138,7 @@ pub struct AppView {
     pub(crate) copy_generation: u64,
     pub(crate) modal_seq: u64,
     pub(crate) targets_scroll: ScrollHandle,
+    logs_anim_running: bool,
     theme_transition: Option<ThemeTransition>,
     theme_generation: u64,
     lang_transition: Option<LangTransition>,
@@ -354,7 +356,7 @@ impl AppView {
             Lang::En => format!("Opening: {url}"),
             Lang::Ru => format!("Открытие: {url}"),
         };
-        self.push_log(LogLevel::Ok, &message);
+        self.push_log(LogLevel::Ok, &message, cx);
         cx.notify();
     }
 
@@ -365,7 +367,7 @@ impl AppView {
             Lang::En => "Card number copied to clipboard".to_string(),
             Lang::Ru => "Номер карты скопирован в буфер обмена".to_string(),
         };
-        self.push_log(LogLevel::Ok, &message);
+        self.push_log(LogLevel::Ok, &message, cx);
         self.copy_generation = self.copy_generation.wrapping_add(1);
         let generation = self.copy_generation;
         cx.notify();
@@ -462,6 +464,7 @@ impl AppView {
             copy_generation: 0,
             modal_seq: 0,
             targets_scroll: ScrollHandle::new(),
+            logs_anim_running: false,
             theme_transition: None,
             theme_generation: 0,
             lang_transition: None,
@@ -470,6 +473,7 @@ impl AppView {
         view.push_log(
             LogLevel::Info,
             &format!("Open AG Patcher v{VERSION} — Rust + GPUI"),
+            cx,
         );
         view.refresh_cards();
         #[cfg(unix)]
@@ -480,6 +484,7 @@ impl AppView {
                     "Root access is not active. If writing fails, re-run the patcher with sudo.",
                     "Права root не активны. Если запись не удаётся, запустите патчер через sudo.",
                 ),
+                cx,
             );
         }
         view.start_update_check(cx, true);
@@ -488,17 +493,51 @@ impl AppView {
         view
     }
 
-    pub(crate) fn push_log(&mut self, level: LogLevel, text: &str) {
+    pub(crate) fn push_log(&mut self, level: LogLevel, text: &str, cx: &mut Context<Self>) {
         self.logs.insert(
             0,
             LogEntry {
                 level,
                 text: text.to_string(),
+                born_at: Instant::now(),
             },
         );
         if self.logs.len() > 400 {
             self.logs.truncate(400);
         }
+        if !self.logs_anim_running && !cx.reduce_motion() {
+            self.start_logs_animation(cx);
+        }
+    }
+
+    /// Пока новые записи лога анимируются, кадры обновляются через таймер —
+    /// по тому же принципу, что и [`Self::start_boot_animation`].
+    fn start_logs_animation(&mut self, cx: &mut Context<Self>) {
+        self.logs_anim_running = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(FRAME_MS))
+                    .await;
+                let mut done = false;
+                let ok = this.update(cx, |this, cx| {
+                    // Записки вставляются в начало, поэтому последняя —
+                    // самая старая: если она устоялась, анимировать нечего.
+                    let settled = this.logs.last().map_or(true, |entry| {
+                        entry.born_at.elapsed().as_secs_f32() >= LOG_ANIM_SECS
+                    });
+                    if settled {
+                        this.logs_anim_running = false;
+                        done = true;
+                    }
+                    cx.notify();
+                });
+                if done || ok.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn refresh_cards(&mut self) {
@@ -547,7 +586,7 @@ impl AppView {
 
     fn handle_worker_event(&mut self, event: WorkerEvent, cx: &mut Context<Self>) {
         match event {
-            WorkerEvent::Log(level, text) => self.push_log(level, &text),
+            WorkerEvent::Log(level, text) => self.push_log(level, &text, cx),
             WorkerEvent::Confirm { question, reply } => {
                 self.modal = Some(Modal::Confirm { question, reply });
                 self.modal_seq = self.modal_seq.wrapping_add(1);
@@ -628,7 +667,7 @@ impl AppView {
                 "Antigravity IDE path is not set. Select a custom path first.",
                 "Путь Antigravity IDE не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Warn, msg);
+            self.push_log(LogLevel::Warn, msg, cx);
             self.open_custom_path(PathKind::Ide, cx);
             return;
         };
@@ -637,7 +676,7 @@ impl AppView {
                 "Antigravity IDE main.js not found at saved path.",
                 "main.js Antigravity IDE не найден по сохранённому пути.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             self.open_custom_path(PathKind::Ide, cx);
             return;
         }
@@ -650,7 +689,7 @@ impl AppView {
                 "Antigravity IDE path is not set. Please select custom path first.",
                 "Путь Antigravity IDE не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
         };
@@ -666,7 +705,7 @@ impl AppView {
                 "Antigravity 2.0 path is not set. Select a custom path first.",
                 "Путь Antigravity 2.0 не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Warn, msg);
+            self.push_log(LogLevel::Warn, msg, cx);
             self.open_custom_path(PathKind::Manager, cx);
             return;
         };
@@ -675,7 +714,7 @@ impl AppView {
                 "Antigravity 2.0 language_server not found.",
                 "language_server Antigravity 2.0 не найден.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             self.open_custom_path(PathKind::Manager, cx);
             return;
         }
@@ -688,7 +727,7 @@ impl AppView {
                 "Antigravity 2.0 path is not set. Please select custom path first.",
                 "Путь Antigravity 2.0 не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
         };
@@ -704,7 +743,7 @@ impl AppView {
                 "Antigravity CLI path is not set. Select a custom path first.",
                 "Путь Antigravity CLI не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Warn, msg);
+            self.push_log(LogLevel::Warn, msg, cx);
             self.open_custom_path(PathKind::Agy, cx);
             return;
         };
@@ -713,7 +752,7 @@ impl AppView {
                 "Antigravity CLI binary not found.",
                 "Бинарник Antigravity CLI не найден.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             self.open_custom_path(PathKind::Agy, cx);
             return;
         }
@@ -726,7 +765,7 @@ impl AppView {
                 "Antigravity CLI path is not set. Please select custom path first.",
                 "Путь Antigravity CLI не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
         };
@@ -752,7 +791,7 @@ impl AppView {
                 "Antigravity VS Code extension path is not set. Please select custom path first.",
                 "Путь расширения Antigravity для VS Code не задан. Сначала укажите путь вручную.",
             );
-            self.push_log(LogLevel::Error, msg);
+            self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
         };
@@ -830,7 +869,7 @@ impl AppView {
                                     format!("Путь Antigravity IDE обновлён: {}", path.display())
                                 }
                             };
-                            self.push_log(LogLevel::Ok, &msg);
+                            self.push_log(LogLevel::Ok, &msg, cx);
                         } else {
                             let msg = self.tr(
                                 "Could not find main.js in this path.",
@@ -851,7 +890,7 @@ impl AppView {
                                 format!("Путь Antigravity 2.0 обновлён: {}", path.display())
                             }
                         };
-                        self.push_log(LogLevel::Ok, &msg);
+                        self.push_log(LogLevel::Ok, &msg, cx);
                     }
                     PathKind::Agy => {
                         self.agy_path = Some(path.clone());
@@ -861,7 +900,7 @@ impl AppView {
                                 format!("Путь Antigravity CLI обновлён: {}", path.display())
                             }
                         };
-                        self.push_log(LogLevel::Ok, &msg);
+                        self.push_log(LogLevel::Ok, &msg, cx);
                     }
                     PathKind::VscodeJs => {
                         self.vscode_path = Some(path.clone());
@@ -873,7 +912,7 @@ impl AppView {
                                 format!("Путь расширения VS Code обновлён: {}", path.display())
                             }
                         };
-                        self.push_log(LogLevel::Ok, &msg);
+                        self.push_log(LogLevel::Ok, &msg, cx);
                     }
                     PathKind::VscodeAgy => {
                         self.vscode_agy_path = Some(path.clone());
@@ -886,7 +925,7 @@ impl AppView {
                                 path.display()
                             ),
                         };
-                        self.push_log(LogLevel::Ok, &msg);
+                        self.push_log(LogLevel::Ok, &msg, cx);
                     }
                 }
                 self.modal = None;
