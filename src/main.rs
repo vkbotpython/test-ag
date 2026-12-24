@@ -52,7 +52,7 @@ fn main() {
                 origin: point(px(x), px(y)),
                 size: size(px(w), px(h)),
             },
-            None => Bounds::centered(None, size(px(1240.), px(820.)), cx),
+            None => Bounds::centered(None, size(px(1655.), px(1167.)), cx),
         };
         cx.open_window(
             WindowOptions {
