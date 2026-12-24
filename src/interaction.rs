@@ -1,5 +1,8 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+pub use crate::log_text::LogKey;
+use crate::log_text::format_log_en;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogLevel {
     Info,
@@ -24,6 +27,15 @@ pub trait Interaction: Send + Sync {
     fn confirm(&self, question: &str) -> bool;
     fn confirm_with_captcha(&self, message: &str) -> bool;
 
+    /// Логирует структурированное сообщение с ключом локализации.
+    /// Реализации по умолчанию форматируют английский шаблон и вызывают
+    /// [`Self::log`]; GUI переопределяет метод и переводит строку на выбранный
+    /// язык при отображении.
+    fn log_key(&self, level: LogLevel, key: LogKey, args: Vec<String>) {
+        let line = format_log_en(level, key, &args);
+        self.log(level, &line);
+    }
+
     fn info(&self, msg: &str) {
         self.log(LogLevel::Info, msg);
     }
@@ -42,6 +54,35 @@ pub trait Interaction: Send + Sync {
     fn cancel(&self, msg: &str) {
         self.log(LogLevel::Cancel, msg);
     }
+
+    fn info_key(&self, key: LogKey, args: Vec<String>) {
+        self.log_key(LogLevel::Info, key, args);
+    }
+    fn hint_key(&self, key: LogKey, args: Vec<String>) {
+        self.log_key(LogLevel::Hint, key, args);
+    }
+    fn ok_key(&self, key: LogKey, args: Vec<String>) {
+        self.log_key(LogLevel::Ok, key, args);
+    }
+    fn warn_key(&self, key: LogKey, args: Vec<String>) {
+        self.log_key(LogLevel::Warn, key, args);
+    }
+    fn err_key(&self, key: LogKey, args: Vec<String>) {
+        self.log_key(LogLevel::Error, key, args);
+    }
+    fn cancel_key(&self, key: LogKey, args: Vec<String>) {
+        self.log_key(LogLevel::Cancel, key, args);
+    }
+
+    fn step_key(&self, key: LogKey, applied: Option<bool>, args: Vec<String>) {
+        let level = match applied {
+            None => LogLevel::Hint,
+            Some(true) => LogLevel::Ok,
+            Some(false) => LogLevel::Error,
+        };
+        self.log_key(level, key, args);
+    }
+
     fn step(&self, name: &str, applied: Option<bool>, detail: &str) {
         let marker = match applied {
             None => "•",

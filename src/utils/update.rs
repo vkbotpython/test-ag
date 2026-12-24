@@ -6,7 +6,7 @@ use crate::compare_versions;
 use crate::constants::{
     GOIDA_VPN_URL, ISSUES_URL, RELEASES_URL, SOURCEFORGE_FILES_URL, SOURCEFORGE_RSS_URL, VERSION,
 };
-use crate::interaction::Interaction;
+use crate::interaction::{Interaction, LogKey};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateResult {
@@ -78,11 +78,9 @@ fn fetch_latest_release(timeout: u64) -> (Option<String>, Option<String>) {
 }
 
 pub fn print_network_error_warning(ui: &dyn Interaction) {
-    ui.warn("Could not check for updates (network error).");
-    ui.hint("Recommendation: Turn on VPN to connect to SourceForge and check for updates.");
-    ui.hint(&format!(
-        "Free VPN configs: {GOIDA_VPN_URL} (auto-updated V2Ray/VLESS/Hysteria configs by AvenCores)"
-    ));
+    ui.warn_key(LogKey::UpdateNetworkError, vec![]);
+    ui.hint_key(LogKey::UpdateNetworkRecommendation, vec![]);
+    ui.hint_key(LogKey::FreeVpnConfigs, vec![GOIDA_VPN_URL.to_string()]);
 }
 
 /// Проверяет обновления. Возвращает true, если доступна новая версия.
@@ -104,23 +102,24 @@ pub fn check_for_updates(ui: &dyn Interaction, silent: bool, timeout: u64) -> bo
             url: url.clone(),
         });
         if !silent {
-            ui.info(&format!(
-                "New version available: {tag} (current: {VERSION})"
-            ));
-            ui.hint(&format!("Download: {url}"));
+            ui.info_key(
+                LogKey::NewVersionAvailable,
+                vec![tag.clone(), VERSION.to_string()],
+            );
+            ui.hint_key(LogKey::DownloadLink, vec![url.clone()]);
         }
         return true;
     }
     set_last_update_result(UpdateResult::UpToDate);
     if !silent {
-        ui.ok(&format!("Already up to date (v{VERSION})"));
+        ui.ok_key(LogKey::AlreadyUpToDate, vec![VERSION.to_string()]);
     }
     false
 }
 
 pub fn open_url(url: &str, ui: &dyn Interaction) {
     let _ = open::that(url);
-    ui.ok(&format!("Opening: {url}"));
+    ui.ok_key(LogKey::OpeningLink, vec![url.to_string()]);
 }
 
 pub fn open_releases_page(ui: &dyn Interaction) {
@@ -132,14 +131,15 @@ pub fn open_issues_page(ui: &dyn Interaction) {
 }
 
 pub fn handle_patch_failure(ui: &dyn Interaction) {
-    ui.info("Checking for patcher updates...");
+    ui.info_key(LogKey::CheckingPatcherUpdates, vec![]);
     let has_update = check_for_updates(ui, true, 5);
     if has_update {
         if let Some(UpdateResult::UpdateAvailable { tag, url }) = get_last_update_result() {
-            ui.info(&format!(
-                "An update for Open Antigravity Patcher is available: {tag} (current: {VERSION})"
-            ));
-            ui.hint(&format!("Download: {url}"));
+            ui.info_key(
+                LogKey::PatcherUpdateAvailable,
+                vec![tag, VERSION.to_string()],
+            );
+            ui.hint_key(LogKey::DownloadLink, vec![url.clone()]);
             if ui.confirm("A patcher update is available. Would you like to open the releases page to install it?") {
                 let target = if url.is_empty() { RELEASES_URL } else { &url };
                 open_url(target, ui);
@@ -148,11 +148,9 @@ pub fn handle_patch_failure(ui: &dyn Interaction) {
         }
     }
     if get_last_update_result() == Some(UpdateResult::UpToDate) {
-        ui.ok(&format!(
-            "You are using the latest version of Open Antigravity Patcher (v{VERSION})."
-        ));
+        ui.ok_key(LogKey::LatestVersionInUse, vec![VERSION.to_string()]);
     }
-    ui.hint(&format!("Issue tracker: {ISSUES_URL}"));
+    ui.hint_key(LogKey::IssueTracker, vec![ISSUES_URL.to_string()]);
     if ui.confirm("Would you like to open GitLab to create an issue?") {
         open_issues_page(ui);
     }

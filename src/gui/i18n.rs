@@ -1,8 +1,13 @@
 use std::borrow::Cow;
 use std::fmt::Display;
 
+use open_ag_patcher::interaction::LogLevel;
+use open_ag_patcher::log_text::{LogKey, decorate_line, format_template};
+
 pub mod flags;
 mod locales;
+mod logs;
+mod report;
 
 /// Регион, к которому относится язык в выпадающем списке выбора языка.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -142,6 +147,19 @@ impl Lang {
             Some((before, after)) => format!("{before}{value}{after}"),
             None => template.to_string(),
         }
+    }
+
+    /// Строка лога с ключом [`LogKey`], переведённая на текущий язык.
+    pub fn log_line(self, level: LogLevel, key: LogKey, args: &[String]) -> String {
+        let template = logs::strings(self).template(key);
+        let body = format_template(template, args);
+        decorate_line(key, level, body)
+    }
+
+    /// Переводит известные подписи/значения панели отчёта, которые ядро
+    /// формирует на английском. Неизвестные строки возвращаются как есть.
+    pub fn localize_report(self, text: &str) -> String {
+        report::localize(self, text)
     }
 
     /// Локализует фиксированные английские вопросы и сообщения, которые ядро
@@ -1034,6 +1052,65 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn placeholders(template: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let chars: Vec<char> = template.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            if chars[i] == '{' {
+                let mut j = i + 1;
+                while j < chars.len() && chars[j].is_ascii_digit() {
+                    j += 1;
+                }
+                if j > i + 1 && j < chars.len() && chars[j] == '}' {
+                    out.push(chars[i..=j].iter().collect());
+                    i = j + 1;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn every_locale_translates_every_log_message() {
+        for &lang in Lang::all() {
+            let strings = logs::strings(lang);
+            for &key in LogKey::ALL {
+                let value = strings.template(key);
+                assert!(
+                    !value.trim().is_empty(),
+                    "{}: empty log translation for {:?}",
+                    lang.code(),
+                    key
+                );
+                assert_eq!(
+                    placeholders(value),
+                    placeholders(key.template()),
+                    "{}: log placeholder mismatch for {:?} ({value:?})",
+                    lang.code(),
+                    key
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn log_lines_localize_report_and_step_markers() {
+        let args = vec!["X".to_string()];
+        let ru = Lang::Ru.log_line(LogLevel::Info, LogKey::Target, &args);
+        assert_eq!(ru, "Цель: X");
+        let en = Lang::En.log_line(LogLevel::Info, LogKey::Target, &args);
+        assert_eq!(en, "Target: X");
+        let step = Lang::En.log_line(LogLevel::Ok, LogKey::StepPatchManager, &args);
+        assert_eq!(step, "✓ Patch manager binary — occurrences: X");
+        assert_eq!(Lang::En.localize_report("1/2 applied"), "1/2 applied");
+        assert_ne!(Lang::Ru.localize_report("1/2 applied"), "1/2 applied");
+        assert_ne!(Lang::Ru.localize_report("PATCH COMPLETE"), "PATCH COMPLETE");
     }
 
     #[test]

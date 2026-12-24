@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
-use crate::interaction::Interaction;
+use crate::interaction::{Interaction, LogKey};
 
 pub fn file_hash(path: &Path) -> Option<String> {
     let mut file = fs::File::open(path).ok()?;
@@ -147,8 +147,8 @@ pub fn remove_backup_after_restore(bak: &Path, ui: &dyn Interaction) {
         return;
     }
     match fs::remove_file(bak) {
-        Ok(()) => ui.hint("Backup file removed."),
-        Err(e) => ui.warn(&format!("Could not remove backup: {e}")),
+        Ok(()) => ui.hint_key(LogKey::BackupFileRemoved, vec![]),
+        Err(e) => ui.warn_key(LogKey::CouldNotRemoveBackup, vec![e.to_string()]),
     }
 }
 
@@ -228,21 +228,21 @@ pub fn resign_macos_bundle(main_js_path: &Path, ui: &dyn Interaction) {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        ui.info(&format!("Re-signing {name} (ad-hoc)..."));
+        ui.info_key(LogKey::ResigningAdhoc, vec![name.clone()]);
         match Command::new("/usr/bin/codesign")
             .args(["--force", "--deep", "--sign", "-"])
             .arg(&app_path)
             .output()
         {
-            Ok(res) if res.status.success() => ui.ok("Ad-hoc signature applied"),
-            Ok(res) => ui.warn(&format!(
-                "codesign failed: {}",
-                String::from_utf8_lossy(&res.stderr).trim()
-            )),
+            Ok(res) if res.status.success() => ui.ok_key(LogKey::AdhocSignatureApplied, vec![]),
+            Ok(res) => ui.warn_key(
+                LogKey::CodesignFailed,
+                vec![String::from_utf8_lossy(&res.stderr).trim().to_string()],
+            ),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                ui.warn("codesign not found - install Xcode Command Line Tools")
+                ui.warn_key(LogKey::CodesignNotFound, vec![])
             }
-            Err(err) => ui.warn(&format!("codesign failed: {err}")),
+            Err(err) => ui.warn_key(LogKey::CodesignFailed, vec![err.to_string()]),
         }
         remove_macos_quarantine(&app_path);
     }
@@ -258,21 +258,21 @@ pub fn resign_macos_binary(path: &Path, ui: &dyn Interaction) {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        ui.info(&format!("Re-signing {name} (ad-hoc)..."));
+        ui.info_key(LogKey::ResigningAdhoc, vec![name.clone()]);
         match Command::new("/usr/bin/codesign")
             .args(["--force", "--sign", "-"])
             .arg(&real)
             .output()
         {
-            Ok(res) if res.status.success() => ui.ok("Ad-hoc signature applied"),
-            Ok(res) => ui.warn(&format!(
-                "codesign failed: {}",
-                String::from_utf8_lossy(&res.stderr).trim()
-            )),
+            Ok(res) if res.status.success() => ui.ok_key(LogKey::AdhocSignatureApplied, vec![]),
+            Ok(res) => ui.warn_key(
+                LogKey::CodesignFailed,
+                vec![String::from_utf8_lossy(&res.stderr).trim().to_string()],
+            ),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-                ui.warn("codesign not found — install Xcode Command Line Tools")
+                ui.warn_key(LogKey::CodesignNotFound, vec![])
             }
-            Err(err) => ui.warn(&format!("codesign failed: {err}")),
+            Err(err) => ui.warn_key(LogKey::CodesignFailed, vec![err.to_string()]),
         }
     }
     #[cfg(not(target_os = "macos"))]

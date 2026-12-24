@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use crate::interaction::{Interaction, OpReport};
+use crate::interaction::{Interaction, LogKey, OpReport};
 use crate::utils::atomic::apply_patches_to_data;
 use crate::utils::binary::{copy_to_user_bin, is_locked, make_literal_backup, write_binary};
 use crate::utils::file::{
@@ -36,15 +36,15 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         return None;
     }
     let hash_before = file_hash(path).unwrap_or_default();
-    ui.info(&format!("Target: {}", path.display()));
-    ui.hint(&format!("Size: {}", format_bytes(file_size(path))));
+    ui.info_key(LogKey::Target, vec![path.display().to_string()]);
+    ui.hint_key(LogKey::Size, vec![format_bytes(file_size(path))]);
 
     let mut write_success = false;
     let mut offsets: Vec<usize> = Vec::new();
     for attempt in 0..2 {
         if is_locked(path) {
             if attempt == 0 {
-                ui.warn("Binary is locked (Antigravity CLI is running).");
+                ui.warn_key(LogKey::AgyBinaryLocked, vec![]);
                 if ui.confirm(
                     "Would you like to automatically close running agy processes and retry?",
                 ) {
@@ -53,14 +53,14 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                     continue;
                 }
             }
-            ui.err("File is locked — close Antigravity CLI first.");
+            ui.err_key(LogKey::FileLockedCloseAgy, vec![]);
             return None;
         }
 
         let mut bdata = match fs::read(path) {
             Ok(d) => d,
             Err(e) => {
-                ui.err(&format!("Read error: {e}"));
+                ui.err_key(LogKey::ReadError, vec![e.to_string()]);
                 return None;
             }
         };
@@ -68,22 +68,22 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         let n_new = count_subslice(&bdata, NEW);
         if n_old == 0 {
             if n_new > 0 {
-                ui.hint("agy already patched (ineligible -> inexigible).");
+                ui.hint_key(LogKey::AgyAlreadyPatched, vec![]);
                 return None;
             }
-            ui.err("ineligible literal not found — nothing to patch (unsupported version?)");
+            ui.err_key(LogKey::IneligibleLiteralNotFound, vec![]);
             handle_patch_failure(ui);
             return None;
         }
         offsets = offsets_of(&bdata, OLD);
         if n_new == 0 {
             if let Err(e) = make_literal_backup(path, ui, BAK_EXT) {
-                ui.err(&format!("Backup error: {e}"));
+                ui.err_key(LogKey::BackupError, vec![e]);
                 if cfg!(target_os = "macos") {
-                    ui.hint("macOS blocked writing (Errno 1 Operation not permitted).");
-                    ui.hint("Close Antigravity, then re-run the patcher with sudo.");
+                    ui.hint_key(LogKey::MacosBlockedWriting, vec![]);
+                    ui.hint_key(LogKey::CloseAntigravityRerunSudo, vec![]);
                 } else {
-                    ui.hint("No write access — re-run as admin/root and close agy first.");
+                    ui.hint_key(LogKey::NoWriteAccessCloseAgy, vec![]);
                 }
                 handle_patch_failure(ui);
                 return None;
@@ -92,7 +92,7 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         let patches: Vec<(usize, &crate::utils::literal::LiteralGate)> =
             offsets.iter().map(|off| (*off, &GATE)).collect();
         if let Err(e) = apply_patches_to_data(&mut bdata, &patches) {
-            ui.err(&format!("Write error: {e}"));
+            ui.err_key(LogKey::WriteError, vec![e]);
             handle_patch_failure(ui);
             return None;
         }
@@ -104,12 +104,12 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
             Err(e) => {
                 if attempt == 0 {
                     if cfg!(target_os = "macos") {
-                        ui.warn(&format!("Write blocked by macOS (flags/owner): {e}"));
+                        ui.warn_key(LogKey::WriteBlockedMacos, vec![e.clone()]);
                         ensure_macos_writable(path);
                         sleep_secs(0.5);
                         continue;
                     }
-                    ui.warn(&format!("Permission denied (file locked): {e}"));
+                    ui.warn_key(LogKey::PermissionDeniedFileLocked, vec![e.clone()]);
                     if ui.confirm(
                         "Would you like to automatically close running agy processes and retry?",
                     ) {
@@ -118,9 +118,9 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                         continue;
                     }
                 }
-                ui.err(&format!("Write error: {e}"));
+                ui.err_key(LogKey::WriteError, vec![e]);
                 if cfg!(target_os = "macos") {
-                    ui.hint("Close Antigravity and re-run with sudo.");
+                    ui.hint_key(LogKey::CloseAntigravityRerunSudoShort, vec![]);
                 }
                 handle_patch_failure(ui);
                 return None;
@@ -135,10 +135,10 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     resign_macos_bundle(path, ui);
     resign_macos_binary(path, ui);
     copy_to_user_bin(path, ui);
-    ui.step(
-        "Patch agy binary",
+    ui.step_key(
+        LogKey::StepPatchAgy,
         Some(true),
-        &format!("{} occurrence(s)", offsets.len()),
+        vec![offsets.len().to_string()],
     );
     let mut rows = vec![
         (
@@ -154,7 +154,7 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         rows.push(("Before".to_string(), hash_short(&hash_before)));
         rows.push(("After".to_string(), hash_short(&hash_after)));
     }
-    ui.hint("Restart Antigravity CLI for the change to take effect.");
+    ui.hint_key(LogKey::RestartAgy, vec![]);
     Some(OpReport {
         title: "PATCH COMPLETE".into(),
         rows,
@@ -164,21 +164,21 @@ pub fn do_patch_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
 
 pub fn do_restore_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     if !path.is_file() {
-        ui.err(&format!("Target is not a file: {}", path.display()));
+        ui.err_key(LogKey::TargetIsNotFile, vec![path.display().to_string()]);
         return None;
     }
     let bak = std::path::PathBuf::from(format!("{}{}", path.display(), BAK_EXT));
     let (status, _) = get_status(path);
     if status != "patched" {
-        ui.hint("agy is already clean — revert not needed (downgrade protection).");
+        ui.hint_key(LogKey::AgyAlreadyClean, vec![]);
         return None;
     }
     if is_locked(path) {
-        ui.err("Binary is locked — close Antigravity CLI first.");
+        ui.err_key(LogKey::FileLockedCloseAgy, vec![]);
         return None;
     }
     if !ui.confirm("Restore agy from backup?") {
-        ui.hint("Restore cancelled.");
+        ui.hint_key(LogKey::RestoreCancelled, vec![]);
         return None;
     }
     let hash_before = file_hash(path).unwrap_or_default();
@@ -192,7 +192,7 @@ pub fn do_restore_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
             }
         };
         if let Err(e) = result {
-            ui.err(&format!("Restore error: {e}"));
+            ui.err_key(LogKey::RestoreError, vec![e]);
             return None;
         }
         fix_posix_permissions(path);
@@ -202,23 +202,23 @@ pub fn do_restore_agy(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         let mut data = match fs::read(path) {
             Ok(d) => d,
             Err(e) => {
-                ui.err(&format!("Restore error: {e}"));
+                ui.err_key(LogKey::RestoreError, vec![e.to_string()]);
                 return None;
             }
         };
         let reverted = match replace_subslice(&mut data, NEW, OLD) {
             Ok(n) => n,
             Err(e) => {
-                ui.err(&format!("Restore error: {e}"));
+                ui.err_key(LogKey::RestoreError, vec![e]);
                 return None;
             }
         };
         if reverted == 0 {
-            ui.err("Nothing to revert on place (inexigible literal not found).");
+            ui.err_key(LogKey::NothingToRevertInexigible, vec![]);
             return None;
         }
         if let Err(e) = write_binary(path, &data) {
-            ui.err(&format!("Restore error: {e}"));
+            ui.err_key(LogKey::RestoreError, vec![e]);
             return None;
         }
         fix_posix_permissions(path);

@@ -2,7 +2,7 @@ use std::fs;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use crate::interaction::Interaction;
+use crate::interaction::{Interaction, LogKey};
 use crate::utils::atomic::atomic_replace_posix;
 use crate::utils::file::{ensure_macos_writable, file_size, fix_posix_permissions, format_bytes};
 
@@ -27,26 +27,24 @@ pub fn make_literal_backup(path: &Path, ui: &dyn Interaction, bak_ext: &str) -> 
         if same {
             return Ok(());
         }
-        ui.info(&format!(
-            "Backup is stale (app updated) — refreshing {}",
-            bak.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        ));
+        let name = bak
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        ui.info_key(LogKey::BackupStaleApp, vec![name]);
     } else {
-        ui.info(&format!(
-            "Creating backup -> {}",
-            bak.file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        ));
+        let name = bak
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        ui.info_key(LogKey::CreatingBackupTo, vec![name]);
     }
     if cfg!(target_os = "macos") {
         ensure_macos_writable(path);
     }
     if let Err(err) = fs::copy(path, &bak) {
         if cfg!(target_os = "macos") {
-            ui.warn("Backup blocked by macOS flags, retrying after removing flags...");
+            ui.warn_key(LogKey::BackupBlockedMacosRetry, vec![]);
             ensure_macos_writable(path);
             fs::copy(path, &bak).map_err(|e| e.to_string())?;
         } else {
@@ -54,13 +52,15 @@ pub fn make_literal_backup(path: &Path, ui: &dyn Interaction, bak_ext: &str) -> 
         }
     }
     fix_posix_permissions(&bak);
-    ui.ok(&format!(
-        "Backup: {} ({})",
-        bak.file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default(),
-        format_bytes(file_size(&bak))
-    ));
+    ui.ok_key(
+        LogKey::BackupCreated,
+        vec![
+            bak.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            format_bytes(file_size(&bak)),
+        ],
+    );
     Ok(())
 }
 
@@ -105,10 +105,10 @@ pub fn copy_to_user_bin(path: &Path, ui: &dyn Interaction) {
         if abs_src == abs_dest {
             return;
         }
-        ui.info(&format!(
-            "Storing file in user system folder -> {}",
-            dest_path.display()
-        ));
+        ui.info_key(
+            LogKey::StoringFileUserBin,
+            vec![dest_path.display().to_string()],
+        );
         let result = (|| -> std::io::Result<()> {
             fs::create_dir_all(&dest_dir)?;
             if dest_path.exists() {
@@ -119,11 +119,11 @@ pub fn copy_to_user_bin(path: &Path, ui: &dyn Interaction) {
             Ok(())
         })();
         match result {
-            Ok(_) => ui.ok(&format!("File successfully copied to: {}", dest_path.display())),
-            Err(e) => ui.warn(&format!(
-                "Could not copy file to {}: {e}",
-                dest_path.display()
-            )),
+            Ok(_) => ui.ok_key(LogKey::FileCopiedTo, vec![dest_path.display().to_string()]),
+            Err(e) => ui.warn_key(
+                LogKey::CouldNotCopyFileTo,
+                vec![dest_path.display().to_string(), e.to_string()],
+            ),
         }
     }
 }

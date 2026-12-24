@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::constants::MIN_ANTIGRAVITY_VERSION;
 use crate::ide::discovery::VersionStatus;
-use crate::interaction::{Interaction, OpReport};
+use crate::interaction::{Interaction, LogKey, OpReport};
 use crate::manager::discovery::{find_asar_relative_to_manager, read_package_json_from_asar};
 use crate::utils::atomic::apply_patches_to_data;
 use crate::utils::binary::{is_locked, make_literal_backup, write_binary};
@@ -54,30 +54,33 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         return None;
     }
     let hash_before = file_hash(path).unwrap_or_default();
-    ui.info(&format!("Target: {}", path.display()));
-    ui.hint(&format!("Size: {}", format_bytes(file_size(path))));
+    ui.info_key(LogKey::Target, vec![path.display().to_string()]);
+    ui.hint_key(LogKey::Size, vec![format_bytes(file_size(path))]);
 
     if let Some(asar_path) = find_asar_relative_to_manager(path) {
         let (ver_status, ver_str) = check_antigravity_version(&asar_path);
         match ver_status {
             VersionStatus::TooOld => {
                 let v = ver_str.clone().unwrap_or_default();
-                ui.err(&format!("Unsupported version: {v}"));
-                ui.err(&format!("Minimum required: {MIN_ANTIGRAVITY_VERSION}"));
-                ui.hint("Please update Antigravity and try again.");
+                ui.err_key(LogKey::UnsupportedVersion, vec![v]);
+                ui.err_key(
+                    LogKey::MinimumRequired,
+                    vec![MIN_ANTIGRAVITY_VERSION.to_string()],
+                );
+                ui.hint_key(LogKey::UpdateAntigravityAndRetry, vec![]);
                 if !ui.confirm("Proceed anyway?") {
                     return None;
                 }
             }
             VersionStatus::NotFound => {
-                ui.warn("Could not detect Antigravity version (package.json not found in ASAR).");
+                ui.warn_key(LogKey::AntigravityVersionNotFound, vec![]);
                 if !ui.confirm("Proceed without version check?") {
                     return None;
                 }
             }
             VersionStatus::ParseError => {
                 let v = ver_str.clone().unwrap_or_default();
-                ui.warn(&format!("Could not parse version string: {v}"));
+                ui.warn_key(LogKey::CouldNotParseVersion, vec![v]);
                 if !ui.confirm("Proceed anyway?") {
                     return None;
                 }
@@ -91,7 +94,7 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     for attempt in 0..2 {
         if is_locked(path) {
             if attempt == 0 {
-                ui.warn("Binary is locked (Antigravity Manager is running).");
+                ui.warn_key(LogKey::ManagerBinaryLocked, vec![]);
                 if ui.confirm(
                     "Would you like to automatically close running Antigravity processes and retry?",
                 ) {
@@ -106,13 +109,13 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                     continue;
                 }
             }
-            ui.err("File is locked — close the app first.");
+            ui.err_key(LogKey::FileLockedCloseApp, vec![]);
             return None;
         }
         let mut bdata = match fs::read(path) {
             Ok(d) => d,
             Err(e) => {
-                ui.err(&format!("Read error: {e}"));
+                ui.err_key(LogKey::ReadError, vec![e.to_string()]);
                 return None;
             }
         };
@@ -120,22 +123,22 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         let n_new = count_subslice(&bdata, NEW);
         if n_old == 0 {
             if n_new > 0 {
-                ui.hint("Antigravity Manager already patched (ineligible -> inexigible).");
+                ui.hint_key(LogKey::ManagerAlreadyPatched, vec![]);
                 return None;
             }
-            ui.err("ineligible literal not found — nothing to patch (unsupported version?)");
+            ui.err_key(LogKey::IneligibleLiteralNotFound, vec![]);
             handle_patch_failure(ui);
             return None;
         }
         offsets = offsets_of(&bdata, OLD);
         if n_new == 0 {
             if let Err(e) = make_literal_backup(path, ui, BAK_EXT) {
-                ui.err(&format!("Backup error: {e}"));
+                ui.err_key(LogKey::BackupError, vec![e]);
                 if cfg!(target_os = "macos") {
-                    ui.hint("macOS blocked writing inside Antigravity.app (Errno 1 Operation not permitted).");
-                    ui.hint("Close Antigravity, then re-run the patcher with sudo.");
+                    ui.hint_key(LogKey::MacosBlockedManagerApp, vec![]);
+                    ui.hint_key(LogKey::CloseAntigravityRerunSudo, vec![]);
                 } else {
-                    ui.hint("No write access — re-run as admin/root and close Antigravity first.");
+                    ui.hint_key(LogKey::NoWriteAccessCloseAntigravity, vec![]);
                 }
                 handle_patch_failure(ui);
                 return None;
@@ -144,7 +147,7 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         let patches: Vec<(usize, &crate::utils::literal::LiteralGate)> =
             offsets.iter().map(|off| (*off, &GATE)).collect();
         if let Err(e) = apply_patches_to_data(&mut bdata, &patches) {
-            ui.err(&format!("Write error: {e}"));
+            ui.err_key(LogKey::WriteError, vec![e]);
             handle_patch_failure(ui);
             return None;
         }
@@ -156,12 +159,12 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
             Err(e) => {
                 if attempt == 0 {
                     if cfg!(target_os = "macos") {
-                        ui.warn(&format!("Write blocked by macOS (flags/owner): {e}"));
+                        ui.warn_key(LogKey::WriteBlockedMacos, vec![e.clone()]);
                         ensure_macos_writable(path);
                         sleep_secs(0.5);
                         continue;
                     }
-                    ui.warn(&format!("Permission denied (file locked): {e}"));
+                    ui.warn_key(LogKey::PermissionDeniedFileLocked, vec![e.clone()]);
                     if ui.confirm(
                         "Would you like to automatically close running processes and retry?",
                     ) {
@@ -176,9 +179,9 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                         continue;
                     }
                 }
-                ui.err(&format!("Write error (Permission denied): {e}"));
+                ui.err_key(LogKey::WriteErrorPermissionDenied, vec![e]);
                 if cfg!(target_os = "macos") {
-                    ui.hint("Close Antigravity and re-run with sudo.");
+                    ui.hint_key(LogKey::CloseAntigravityRerunSudoShort, vec![]);
                 }
                 handle_patch_failure(ui);
                 return None;
@@ -192,10 +195,10 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     let hash_after = file_hash(path).unwrap_or_default();
     resign_macos_bundle(path, ui);
     resign_macos_binary(path, ui);
-    ui.step(
-        "Patch manager binary",
+    ui.step_key(
+        LogKey::StepPatchManager,
         Some(true),
-        &format!("{} occurrence(s)", offsets.len()),
+        vec![offsets.len().to_string()],
     );
     let mut rows = vec![
         (
@@ -211,7 +214,7 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         rows.push(("Before".to_string(), hash_short(&hash_before)));
         rows.push(("After".to_string(), hash_short(&hash_after)));
     }
-    ui.hint("Restart Antigravity/Antigravity IDE for the changes to take effect.");
+    ui.hint_key(LogKey::RestartAntigravityOrIde, vec![]);
     Some(OpReport {
         title: "PATCH COMPLETE".into(),
         rows,
@@ -221,21 +224,21 @@ pub fn do_patch_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
 
 pub fn do_restore_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     if !path.is_file() {
-        ui.err(&format!("Target is not a file: {}", path.display()));
+        ui.err_key(LogKey::TargetIsNotFile, vec![path.display().to_string()]);
         return None;
     }
     let bak = std::path::PathBuf::from(format!("{}{}", path.display(), BAK_EXT));
     let (status, _) = get_status(path);
     if status != "patched" {
-        ui.hint("Manager is already clean — revert not needed (downgrade protection).");
+        ui.hint_key(LogKey::ManagerAlreadyClean, vec![]);
         return None;
     }
     if is_locked(path) {
-        ui.err("Binary is locked — close the app first.");
+        ui.err_key(LogKey::FileLockedCloseApp, vec![]);
         return None;
     }
     if !ui.confirm("Restore Manager from backup?") {
-        ui.hint("Restore cancelled.");
+        ui.hint_key(LogKey::RestoreCancelled, vec![]);
         return None;
     }
     let hash_before = file_hash(path).unwrap_or_default();
@@ -249,7 +252,7 @@ pub fn do_restore_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport>
             }
         };
         if let Err(e) = result {
-            ui.err(&format!("Restore error: {e}"));
+            ui.err_key(LogKey::RestoreError, vec![e]);
             return None;
         }
         fix_posix_permissions(path);
@@ -259,23 +262,23 @@ pub fn do_restore_manager(path: &Path, ui: &dyn Interaction) -> Option<OpReport>
         let mut data = match fs::read(path) {
             Ok(d) => d,
             Err(e) => {
-                ui.err(&format!("Restore error: {e}"));
+                ui.err_key(LogKey::RestoreError, vec![e.to_string()]);
                 return None;
             }
         };
         let reverted = match replace_subslice(&mut data, NEW, OLD) {
             Ok(n) => n,
             Err(e) => {
-                ui.err(&format!("Restore error: {e}"));
+                ui.err_key(LogKey::RestoreError, vec![e]);
                 return None;
             }
         };
         if reverted == 0 {
-            ui.err("Nothing to revert on place (inexigible literal not found).");
+            ui.err_key(LogKey::NothingToRevertInexigible, vec![]);
             return None;
         }
         if let Err(e) = write_binary(path, &data) {
-            ui.err(&format!("Restore error: {e}"));
+            ui.err_key(LogKey::RestoreError, vec![e]);
             return None;
         }
         fix_posix_permissions(path);

@@ -1,6 +1,6 @@
 use rand::RngExt;
 
-use crate::interaction::Interaction;
+use crate::interaction::{Interaction, LogKey};
 
 pub fn generate_math_captcha() -> (String, String) {
     let mut rng = rand::rng();
@@ -10,9 +10,9 @@ pub fn generate_math_captcha() -> (String, String) {
 }
 
 pub fn confirm_with_captcha(ui: &dyn Interaction, message: &str) -> bool {
-    ui.warn("Warning: this file appears to be already patched.");
-    ui.warn("Re-patching is most likely unnecessary and may cause issues.");
-    ui.warn("If you are sure, solve the CAPTCHA below to proceed.");
-    ui.hint("Leave the answer empty to return to the main menu.");
+    ui.warn_key(LogKey::CaptchaWarningAlreadyPatched, vec![]);
+    ui.warn_key(LogKey::CaptchaRepatchUnnecessary, vec![]);
+    ui.warn_key(LogKey::CaptchaSolveToProceed, vec![]);
+    ui.hint_key(LogKey::CaptchaLeaveEmptyHint, vec![]);
     ui.confirm_with_captcha(message)
 }

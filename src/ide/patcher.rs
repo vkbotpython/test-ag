@@ -8,7 +8,7 @@ use regex::Regex;
 
 use crate::constants::MIN_AG_VERSION;
 use crate::ide::discovery::{VersionStatus, check_ag_version, parse_version_safe};
-use crate::interaction::{Interaction, OpReport};
+use crate::interaction::{Interaction, LogKey, OpReport};
 use crate::utils::admin::terminate_processes;
 use crate::utils::captcha::confirm_with_captcha;
 use crate::utils::file::{
@@ -77,6 +77,8 @@ pub struct PatchResult {
     pub name: String,
     pub applied: bool,
     pub detail: String,
+    pub log_key: LogKey,
+    pub log_args: Vec<String>,
 }
 
 /// Применяет патч isGoogleInternal для IDE.
@@ -95,17 +97,31 @@ pub fn apply_patches(content: &str, _ag_version: Option<&str>) -> (String, Vec<P
         })
         .into_owned();
     let applied = count > 0;
-    let detail = if applied {
-        format!("replaced {count} occurrences")
+    let (detail, log_key, log_args) = if applied {
+        (
+            format!("replaced {count} occurrences"),
+            LogKey::StepIdeReplaced,
+            vec![count.to_string()],
+        )
     } else if already {
-        "already patched".to_string()
+        (
+            "already patched".to_string(),
+            LogKey::StepIdeAlreadyPatched,
+            vec![],
+        )
     } else {
-        "pattern not found".to_string()
+        (
+            "pattern not found".to_string(),
+            LogKey::StepIdeNotFound,
+            vec![],
+        )
     };
     let results = vec![PatchResult {
         name: "isGoogleInternal -> true (auth)".to_string(),
         applied: applied || already,
         detail,
+        log_key,
+        log_args,
     }];
     (new_content, results)
 }
@@ -168,45 +184,44 @@ fn warn_about_unsafe_backup(
     }
     let backup_size = file_size(&backup_path);
     let current_size = file_size(main_js_path);
-    let mut warnings: Vec<String> = Vec::new();
+    let mut warnings: Vec<(LogKey, Vec<String>)> = Vec::new();
     if backup_size <= 2048 {
         match fs::read_to_string(&backup_path) {
             Ok(backup_content) => {
                 if backup_content.trim().len() <= 512 {
-                    warnings.push(format!(
-                        "backup size is only {} and it looks almost empty",
-                        format_bytes(backup_size)
+                    warnings.push((
+                        LogKey::BackupWarningTiny,
+                        vec![format_bytes(backup_size)],
                     ));
                 }
             }
             Err(e) => {
-                ui.warn(&format!("Backup check error: {e}"));
+                ui.warn_key(LogKey::BackupCheckError, vec![e.to_string()]);
                 return (false, false);
             }
         }
     } else if backup_size < 4096
         || (current_size > 0 && backup_size < current_size / 10)
     {
-        warnings.push(format!(
-            "backup is much smaller than expected ({} vs {})",
-            format_bytes(backup_size),
-            format_bytes(current_size)
+        warnings.push((
+            LogKey::BackupWarningSmaller,
+            vec![format_bytes(backup_size), format_bytes(current_size)],
         ));
     }
     if warnings.is_empty() {
         return (true, false);
     }
-    for w in &warnings {
-        ui.warn(&format!("Backup warning: {w}"));
+    for (key, args) in warnings {
+        ui.warn_key(key, args);
     }
-    ui.warn("Restoring this backup may break Antigravity IDE.");
-    ui.warn(&format!(
-        "Backup kept: {}",
-        backup_path
+    ui.warn_key(LogKey::RestoringMayBreakIde, vec![]);
+    ui.warn_key(
+        LogKey::BackupKept,
+        vec![backup_path
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default()
-    ));
+            .unwrap_or_default()],
+    );
     (true, true)
 }
 
@@ -237,22 +252,22 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     match ver_status {
         VersionStatus::TooOld => {
             let v = ver_str.clone().unwrap_or_default();
-            ui.err(&format!("Unsupported version: {v}"));
-            ui.err(&format!("Minimum required: {MIN_AG_VERSION}"));
-            ui.hint("Please update Antigravity IDE and try again.");
+            ui.err_key(LogKey::UnsupportedVersion, vec![v]);
+            ui.err_key(LogKey::MinimumRequired, vec![MIN_AG_VERSION.to_string()]);
+            ui.hint_key(LogKey::UpdateIdeAndRetry, vec![]);
             if !ui.confirm("Proceed anyway?") {
                 return None;
             }
         }
         VersionStatus::NotFound => {
-            ui.warn("Could not detect Antigravity IDE version (registry key not found).");
+            ui.warn_key(LogKey::IdeVersionNotFound, vec![]);
             if !ui.confirm("Proceed without version check?") {
                 return None;
             }
         }
         VersionStatus::ParseError => {
             let v = ver_str.clone().unwrap_or_default();
-            ui.warn(&format!("Could not parse version string: {v}"));
+            ui.warn_key(LogKey::CouldNotParseVersion, vec![v]);
             if !ui.confirm("Proceed anyway?") {
                 return None;
             }
@@ -263,14 +278,14 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     let content = match fs::read_to_string(main_js_path) {
         Ok(c) => c,
         Err(e) => {
-            ui.err(&format!("Read error: {e}"));
+            ui.err_key(LogKey::ReadError, vec![e.to_string()]);
             return None;
         }
     };
 
     let current_is_patched = is_already_patched(&content);
     if current_is_patched {
-        ui.hint("File appears already patched.");
+        ui.hint_key(LogKey::FileAppearsPatched, vec![]);
         if !confirm_with_captcha(ui, "Apply main.js patches anyway?") {
             return None;
         }
@@ -278,7 +293,7 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
 
     let backup_path = PathBuf::from(format!("{}.bak", main_js_path.display()));
     if !backup_path.exists() && !current_is_patched {
-        ui.info("Creating backup...");
+        ui.info_key(LogKey::CreatingBackup, vec![]);
         if cfg!(target_os = "macos") {
             let app_path = find_app_bundle(main_js_path);
             if !app_path.as_os_str().is_empty() {
@@ -286,21 +301,21 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                 remove_macos_quarantine(&app_path);
             }
         }
+        let backup_name = backup_path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         match fs::copy(main_js_path, &backup_path) {
             Ok(_) => {
                 fix_posix_permissions(&backup_path);
-                ui.ok(&format!(
-                    "Backup: {} ({})",
-                    backup_path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().to_string())
-                        .unwrap_or_default(),
-                    format_bytes(file_size(&backup_path))
-                ));
+                ui.ok_key(
+                    LogKey::BackupCreated,
+                    vec![backup_name, format_bytes(file_size(&backup_path))],
+                );
             }
             Err(e) => {
                 if cfg!(target_os = "macos") {
-                    ui.warn("Permission denied, retrying after removing flags...");
+                    ui.warn_key(LogKey::PermissionDeniedRetryFlags, vec![]);
                     let app_path = find_app_bundle(main_js_path);
                     if !app_path.as_os_str().is_empty() {
                         remove_macos_immutable_flags(&app_path);
@@ -309,61 +324,63 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                     match fs::copy(main_js_path, &backup_path) {
                         Ok(_) => {
                             fix_posix_permissions(&backup_path);
-                            ui.ok(&format!(
-                                "Backup: {} ({})",
-                                backup_path
-                                    .file_name()
-                                    .map(|n| n.to_string_lossy().to_string())
-                                    .unwrap_or_default(),
-                                format_bytes(file_size(&backup_path))
-                            ));
+                            ui.ok_key(
+                                LogKey::BackupCreated,
+                                vec![
+                                    backup_path
+                                        .file_name()
+                                        .map(|n| n.to_string_lossy().to_string())
+                                        .unwrap_or_default(),
+                                    format_bytes(file_size(&backup_path)),
+                                ],
+                            );
                         }
                         Err(e2) => {
-                            ui.err(&format!("Backup error: {e2}"));
+                            ui.err_key(LogKey::BackupError, vec![e2.to_string()]);
                             return None;
                         }
                     }
                 } else {
-                    ui.err(&format!("Backup error: {e}"));
+                    ui.err_key(LogKey::BackupError, vec![e.to_string()]);
                     return None;
                 }
             }
         }
     } else if backup_path.exists() {
-        ui.hint("Backup already exists — skipping");
+        ui.hint_key(LogKey::BackupExistsSkipping, vec![]);
     } else if current_is_patched {
-        ui.warn("main.js is already patched — no backup needed");
+        ui.warn_key(LogKey::MainJsAlreadyPatchedNoBackup, vec![]);
     }
 
     let hash_before = file_hash(main_js_path).unwrap_or_default();
-    ui.info("Applying patches...");
+    ui.info_key(LogKey::ApplyingPatches, vec![]);
     let (new_content, results) = apply_patches(&content, parsed_version);
     let mut applied = 0usize;
     for r in &results {
         if r.applied {
             applied += 1;
         }
-        ui.step(&r.name, Some(r.applied), &r.detail);
+        ui.step_key(r.log_key, Some(r.applied), r.log_args.clone());
     }
 
     if new_content == content && current_is_patched {
-        ui.ok("File is already patched — no changes needed.");
+        ui.ok_key(LogKey::FileAlreadyPatchedNoChanges, vec![]);
         return None;
     }
     if applied == 0 {
-        ui.err("No patches applied.");
+        ui.err_key(LogKey::NoPatchesApplied, vec![]);
         handle_patch_failure(ui);
         return None;
     }
 
     let syntax = syntax_ok(&new_content);
     if syntax == Some(false) {
-        ui.err("node --check failed — refusing to write a broken main.js.");
+        ui.err_key(LogKey::NodeCheckFailed, vec![]);
         handle_patch_failure(ui);
         return None;
     }
     if syntax.is_none() {
-        ui.hint("node is not available — syntax check skipped.");
+        ui.hint_key(LogKey::NodeUnavailable, vec![]);
     }
 
     let mut write_success = false;
@@ -377,7 +394,7 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                 if attempt == 0 {
                     if cfg!(target_os = "macos") {
-                        ui.warn("Permission denied, retrying after removing flags...");
+                        ui.warn_key(LogKey::PermissionDeniedRetryFlags, vec![]);
                         let app_path = find_app_bundle(main_js_path);
                         if !app_path.as_os_str().is_empty() {
                             remove_macos_immutable_flags(&app_path);
@@ -386,7 +403,10 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                         sleep_secs(0.5);
                         continue;
                     }
-                    ui.warn(&format!("Permission denied (file locked): {e}"));
+                    ui.warn_key(
+                        LogKey::PermissionDeniedFileLocked,
+                        vec![e.to_string()],
+                    );
                     if ui.confirm(
                         "Would you like to automatically close running Antigravity processes and retry?",
                     ) {
@@ -400,12 +420,15 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
                         continue;
                     }
                 }
-                ui.err(&format!("Write error (Permission denied): {e}"));
+                ui.err_key(
+                    LogKey::WriteErrorPermissionDenied,
+                    vec![e.to_string()],
+                );
                 handle_patch_failure(ui);
                 return None;
             }
             Err(e) => {
-                ui.err(&format!("Write error: {e}"));
+                ui.err_key(LogKey::WriteError, vec![e.to_string()]);
                 handle_patch_failure(ui);
                 return None;
             }
@@ -416,7 +439,7 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         return None;
     }
 
-    ui.info("Clearing IDE compile caches...");
+    ui.info_key(LogKey::ClearingIdeCaches, vec![]);
     for c in ide_cache_dirs() {
         if c.is_dir() {
             let _ = fs::remove_dir_all(&c);
@@ -454,7 +477,7 @@ pub fn do_patch(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
         rows.push(("After".to_string(), hash_short(&hash_after)));
     }
     rows.push(("Done".to_string(), now_time()));
-    ui.hint("Restart Antigravity IDE and sign in.");
+    ui.hint_key(LogKey::RestartIde, vec![]);
     Some(OpReport {
         title: "PATCH COMPLETE".into(),
         rows,
@@ -466,23 +489,23 @@ pub fn do_restore(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport>
     let current_content = match fs::read_to_string(main_js_path) {
         Ok(c) => c,
         Err(e) => {
-            ui.err(&format!("Read error: {e}"));
+            ui.err_key(LogKey::ReadError, vec![e.to_string()]);
             return None;
         }
     };
     if !is_already_patched(&current_content) {
-        ui.hint("main.js is already clean — revert not needed (downgrade protection).");
+        ui.hint_key(LogKey::MainJsAlreadyClean, vec![]);
         return None;
     }
     let backup_path = PathBuf::from(format!("{}.bak", main_js_path.display()));
     let (data, source): (String, String) = if !backup_path.exists() {
         let (reverted, n) = revert_in_place(&current_content);
         if n == 0 {
-            ui.err(&format!(
-                "Backup file not found and in-place revert not possible: {}",
-                backup_path.display()
-            ));
-            ui.hint("Legacy patch format — only the original .bak can restore this file.");
+            ui.err_key(
+                LogKey::BackupNotFoundInPlaceImpossible,
+                vec![backup_path.display().to_string()],
+            );
+            ui.hint_key(LogKey::LegacyPatchFormat, vec![]);
             return None;
         }
         (reverted, format!("in-place ({n} occurrence(s))"))
@@ -494,21 +517,21 @@ pub fn do_restore(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport>
         let data = match fs::read_to_string(&backup_path) {
             Ok(d) => d,
             Err(e) => {
-                ui.err(&format!("Could not read backup: {e}"));
+                ui.err_key(LogKey::CouldNotReadBackup, vec![e.to_string()]);
                 return None;
             }
         };
         if file_size(&backup_path) <= 2048 {
-            ui.err("Backup looks too small — may be corrupted!");
+            ui.err_key(LogKey::BackupTooSmall, vec![]);
             if !ui.confirm("Restore anyway?") {
-                ui.hint("Restore cancelled.");
+                ui.hint_key(LogKey::RestoreCancelled, vec![]);
                 return None;
             }
         }
         if is_already_patched(&data) {
-            ui.warn("Backup itself appears to be patched!");
+            ui.warn_key(LogKey::BackupLooksPatched, vec![]);
             if !ui.confirm("Restore this patched backup?") {
-                ui.hint("Restore cancelled.");
+                ui.hint_key(LogKey::RestoreCancelled, vec![]);
                 return None;
             }
         }
@@ -518,7 +541,7 @@ pub fn do_restore(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport>
             "Restore backup?"
         };
         if !ui.confirm(question) {
-            ui.hint("Restore cancelled.");
+            ui.hint_key(LogKey::RestoreCancelled, vec![]);
             return None;
         }
         (data, "backup".to_string())
@@ -541,7 +564,7 @@ pub fn do_restore(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport>
     })();
     if let Err(e) = write_result {
         if cfg!(target_os = "macos") {
-            ui.warn("Restore failed, retrying after removing flags...");
+            ui.warn_key(LogKey::RestoreFailedRetryFlags, vec![]);
             let app_path = find_app_bundle(main_js_path);
             if !app_path.as_os_str().is_empty() {
                 remove_macos_immutable_flags(&app_path);
@@ -556,12 +579,12 @@ pub fn do_restore(main_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport>
                 Ok(())
             })();
             if let Err(e2) = retry {
-                ui.err(&format!("Restore error: {e2}"));
+                ui.err_key(LogKey::RestoreError, vec![e2.to_string()]);
                 let _ = fs::remove_file(&tmp_path);
                 return None;
             }
         } else {
-            ui.err(&format!("Restore error: {e}"));
+            ui.err_key(LogKey::RestoreError, vec![e.to_string()]);
             let _ = fs::remove_file(&tmp_path);
             return None;
         }

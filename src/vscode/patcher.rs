@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use regex::Regex;
 
-use crate::interaction::{Interaction, OpReport};
+use crate::interaction::{Interaction, LogKey, OpReport};
 use crate::utils::file::{
     file_hash, file_size, fix_posix_permissions, format_bytes, remove_backup_after_restore,
 };
@@ -206,29 +206,33 @@ fn make_backup(path: &Path, ui: &dyn Interaction) -> Result<(), String> {
         if same {
             return Ok(());
         }
-        ui.info(&format!(
-            "Backup is stale (extension updated) — refreshing {}",
-            bak.file_name()
+        ui.info_key(
+            LogKey::BackupStaleExtension,
+            vec![bak
+                .file_name()
                 .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        ));
+                .unwrap_or_default()],
+        );
     } else {
-        ui.info(&format!(
-            "Creating backup -> {}",
-            bak.file_name()
+        ui.info_key(
+            LogKey::CreatingBackupTo,
+            vec![bak
+                .file_name()
                 .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        ));
+                .unwrap_or_default()],
+        );
     }
     fs::copy(path, &bak).map_err(|e| e.to_string())?;
     fix_posix_permissions(&bak);
-    ui.ok(&format!(
-        "Backup: {} ({})",
-        bak.file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default(),
-        format_bytes(file_size(&bak))
-    ));
+    ui.ok_key(
+        LogKey::BackupCreated,
+        vec![
+            bak.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default(),
+            format_bytes(file_size(&bak)),
+        ],
+    );
     Ok(())
 }
 
@@ -242,18 +246,18 @@ fn hash_short(hash: &str) -> String {
 
 pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     if !extension_js_path.is_file() {
-        ui.err("Antigravity VS Code extension.js not found.");
-        ui.hint("Install the 'Google Antigravity' extension in VS Code and run it once.");
+        ui.err_key(LogKey::VscodeExtensionNotFound, vec![]);
+        ui.hint_key(LogKey::InstallExtensionRunOnce, vec![]);
         return None;
     }
     let path = extension_js_path;
-    ui.info(&format!("Target: {}", path.display()));
-    ui.hint(&format!("Size: {}", format_bytes(file_size(path))));
+    ui.info_key(LogKey::Target, vec![path.display().to_string()]);
+    ui.hint_key(LogKey::Size, vec![format_bytes(file_size(path))]);
 
     let content = match fs::read_to_string(path) {
         Ok(c) => c,
         Err(e) => {
-            ui.err(&format!("Read error: {e}"));
+            ui.err_key(LogKey::ReadError, vec![e.to_string()]);
             handle_patch_failure(ui);
             return None;
         }
@@ -265,7 +269,7 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
     let statuses = [s1.clone(), s2.clone()];
 
     if statuses.iter().all(|s| *s == ApplyStatus::NotFound) {
-        ui.err("Patch patterns not found in extension.js (unsupported extension version?).");
+        ui.err_key(LogKey::PatchPatternsNotFound, vec![]);
         handle_patch_failure(ui);
         return None;
     }
@@ -277,7 +281,7 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
         .all(|s| matches!(s, ApplyStatus::Already | ApplyStatus::NotFound))
         && already
     {
-        ui.hint("extension.js already patched (both parts).");
+        ui.hint_key(LogKey::ExtensionAlreadyPatched, vec![]);
         if !ui.confirm("Apply patch anyway?") {
             return None;
         }
@@ -285,7 +289,10 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
         if bak.is_file() {
             match fs::read_to_string(&bak) {
                 Ok(b) => new_content = b,
-                Err(e) => ui.warn(&format!("Could not read backup for re-patch: {e}")),
+                Err(e) => ui.warn_key(
+                    LogKey::CouldNotReadBackupRepatch,
+                    vec![e.to_string()],
+                ),
             }
         }
         let (c1, st1) = apply_part1(&new_content);
@@ -298,21 +305,21 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
     let changed = new_content != content;
     if changed {
         if let Err(e) = make_backup(path, ui) {
-            ui.err(&format!("Backup error: {e}"));
-            ui.hint("Close VS Code windows and retry. If installed as root, re-run with sudo.");
+            ui.err_key(LogKey::BackupError, vec![e]);
+            ui.hint_key(LogKey::CloseVsCodeRoot, vec![]);
             handle_patch_failure(ui);
             return None;
         }
         match fs::write(path, &new_content) {
             Ok(_) => {}
             Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                ui.err(&format!("Write error (file locked?): {e}"));
-                ui.hint("Close VS Code windows and retry.");
+                ui.err_key(LogKey::WriteErrorFileLocked, vec![e.to_string()]);
+                ui.hint_key(LogKey::CloseVsCodeRetry, vec![]);
                 handle_patch_failure(ui);
                 return None;
             }
             Err(e) => {
-                ui.err(&format!("Write error: {e}"));
+                ui.err_key(LogKey::WriteError, vec![e.to_string()]);
                 handle_patch_failure(ui);
                 return None;
             }
@@ -324,10 +331,10 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
         .iter()
         .filter(|s| matches!(s, ApplyStatus::Applied | ApplyStatus::Already))
         .count();
-    ui.step(
-        "Patch Antigravity VS Code extension",
+    ui.step_key(
+        LogKey::StepPatchVscode,
         Some(changed || already),
-        &format!("{applied_parts}/2 part(s)"),
+        vec![applied_parts.to_string()],
     );
 
     let part_desc = |s: &ApplyStatus| match s {
@@ -362,7 +369,7 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
         },
     ));
     if changed {
-        ui.hint("Reload VS Code window (Developer: Reload Window) for the change to take effect.");
+        ui.hint_key(LogKey::ReloadVsCodeWindow, vec![]);
     }
     let _ = final_statuses;
     Some(OpReport {
@@ -378,48 +385,49 @@ pub fn do_patch_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option
 
 pub fn do_restore_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Option<OpReport> {
     if !extension_js_path.is_file() {
-        ui.err("Antigravity VS Code extension.js not found.");
+        ui.err_key(LogKey::VscodeExtensionNotFound, vec![]);
         return None;
     }
     let path = extension_js_path;
     let bak = PathBuf::from(format!("{}{}", path.display(), BAK_EXT));
     if !bak.exists() {
-        ui.warn(&format!(
-            "No backup for {} (nothing to restore).",
-            path.file_name()
+        ui.warn_key(
+            LogKey::NoBackupFor,
+            vec![path
+                .file_name()
                 .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default()
-        ));
+                .unwrap_or_default()],
+        );
         return None;
     }
     let content = match fs::read_to_string(path) {
         Ok(c) => c,
         Err(e) => {
-            ui.err(&format!("Read error: {e}"));
+            ui.err_key(LogKey::ReadError, vec![e.to_string()]);
             return None;
         }
     };
     if !is_already_patched(&content) {
-        ui.warn("extension.js is not patched — skipping restore (backup may be a different build).");
+        ui.warn_key(LogKey::ExtensionNotPatchedSkippingRestore, vec![]);
         if !ui.confirm("Restore from backup anyway?") {
-            ui.hint("Restore cancelled.");
+            ui.hint_key(LogKey::RestoreCancelled, vec![]);
             return None;
         }
     }
     if !ui.confirm("Restore Antigravity VS Code extension.js from backup?") {
-        ui.hint("Restore cancelled.");
+        ui.hint_key(LogKey::RestoreCancelled, vec![]);
         return None;
     }
     let hash_before = file_hash(path).unwrap_or_default();
     match fs::copy(&bak, path) {
         Ok(_) => fix_posix_permissions(path),
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            ui.err(&format!("Restore error (file locked?): {e}"));
-            ui.hint("Close VS Code windows and retry.");
+            ui.err_key(LogKey::RestoreErrorFileLocked, vec![e.to_string()]);
+            ui.hint_key(LogKey::CloseVsCodeRetry, vec![]);
             return None;
         }
         Err(e) => {
-            ui.err(&format!("Restore error: {e}"));
+            ui.err_key(LogKey::RestoreError, vec![e.to_string()]);
             return None;
         }
     }
@@ -435,21 +443,24 @@ pub fn do_restore_vscode(extension_js_path: &Path, ui: &dyn Interaction) -> Opti
         rows.push(("Before".to_string(), hash_short(&hash_before)));
         rows.push(("After".to_string(), hash_short(&hash_after)));
     }
-    ui.hint("Reload VS Code window (Developer: Reload Window) for the change to take effect.");
+    ui.hint_key(LogKey::ReloadVsCodeWindow, vec![]);
 
     if let Some(gemini_bin) = find_gemini_antigravity_binary() {
         let agy_bak = PathBuf::from(format!("{}.agybak", gemini_bin.display()));
         if agy_bak.exists() {
-            ui.info(&format!("Found patched binary backup: {}", gemini_bin.display()));
+            ui.info_key(
+                LogKey::FoundPatchedBinaryBackup,
+                vec![gemini_bin.display().to_string()],
+            );
             let _ = crate::agy::patcher::do_restore_agy(&gemini_bin, ui);
         } else {
-            ui.hint(&format!(
-                "Binary {} in ~/.gemini/bin has no backup — nothing to restore.",
-                gemini_bin
+            ui.hint_key(
+                LogKey::BinaryHasNoBackup,
+                vec![gemini_bin
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default()
-            ));
+                    .unwrap_or_default()],
+            );
         }
     }
     Some(OpReport {
@@ -480,36 +491,38 @@ pub fn do_patch_vscode_flow(
             *vscode_agy_path = Some(found);
         }
     }
-    let mut missing = Vec::new();
-    if !vscode_path.as_ref().map(|p| p.is_file()).unwrap_or(false) {
-        missing.push("extension.js (VS Code extension 'google.google-antigravity')");
-    }
-    if !vscode_agy_path
+    let missing_extension = !vscode_path
         .as_ref()
         .map(|p| p.is_file())
-        .unwrap_or(false)
-    {
-        missing.push("agy binary");
-    }
-    if !missing.is_empty() {
-        ui.err("Antigravity VS Code Patch blocked — required files not found:");
-        for m in &missing {
-            if *m == "agy binary" {
-                ui.err(&format!("  - agy binary ({})", describe_gemini_binary_path()));
-            } else {
-                ui.err(&format!("  - {m}"));
-            }
+        .unwrap_or(false);
+    let missing_agy = !vscode_agy_path
+        .as_ref()
+        .map(|p| p.is_file())
+        .unwrap_or(false);
+    if missing_extension || missing_agy {
+        ui.err_key(LogKey::PatchBlockedMissingFiles, vec![]);
+        if missing_extension {
+            ui.err_key(LogKey::MissingExtensionItem, vec![]);
         }
-        ui.hint("Install the 'Google Antigravity' extension in VS Code first");
-        ui.hint("(Extensions view -> search 'Antigravity' -> Install),");
-        ui.hint("run it once — it downloads the binary to ~/.gemini/bin automatically.");
+        if missing_agy {
+            ui.err_key(
+                LogKey::MissingAgyBinaryItem,
+                vec![describe_gemini_binary_path()],
+            );
+        }
+        ui.hint_key(LogKey::InstallExtensionFirstHint, vec![]);
+        ui.hint_key(LogKey::ExtensionsViewSearchHint, vec![]);
+        ui.hint_key(LogKey::RunOnceDownloadsBinaryHint, vec![]);
         return false;
     }
     if let Some(vscode) = vscode_path.as_ref() {
         let _ = do_patch_vscode(vscode, ui);
     }
     if let Some(agy) = vscode_agy_path.as_ref() {
-        ui.info(&format!("Found downloaded binary: {}", agy.display()));
+        ui.info_key(
+            LogKey::FoundDownloadedBinary,
+            vec![agy.display().to_string()],
+        );
         let _ = crate::agy::patcher::do_patch_agy(agy, ui);
     }
     true

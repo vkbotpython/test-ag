@@ -11,7 +11,7 @@ use open_ag_patcher::ide::discovery::{
     check_ag_version, find_install_root, find_main_js, resolve_target_path,
 };
 use open_ag_patcher::ide::patcher as ide_patcher;
-use open_ag_patcher::interaction::{Interaction, LogLevel, OpReport};
+use open_ag_patcher::interaction::{Interaction, LogKey, LogLevel, OpReport};
 use open_ag_patcher::manager::discovery::{
     find_manager_binary, get_antigravity_version, resolve_manager_path,
 };
@@ -26,7 +26,7 @@ use open_ag_patcher::vscode::patcher as vscode_patcher;
 
 use crate::gui::constants::CARD_NUMBER_DIGITS;
 use crate::gui::i18n::{Lang, Text};
-use crate::gui::models::{LogEntry, Modal, PathKind, TargetCard};
+use crate::gui::models::{LogContent, LogEntry, Modal, PathKind, TargetCard};
 use crate::gui::settings::{
     MIN_WINDOW_SIDE, SavedPaths, WindowRect, load_settings, save_paths, save_settings, save_window,
 };
@@ -59,7 +59,8 @@ struct LangTransition {
 }
 
 enum WorkerEvent {
-    Log(LogLevel, String),
+    Log(LogLevel, LogKey, Vec<String>),
+    RawLog(LogLevel, String),
     Confirm {
         question: String,
         reply: Sender<bool>,
@@ -82,7 +83,13 @@ impl Interaction for ChannelInteraction {
     fn log(&self, level: LogLevel, message: &str) {
         let _ = self
             .tx
-            .send_blocking(WorkerEvent::Log(level, message.to_string()));
+            .send_blocking(WorkerEvent::RawLog(level, message.to_string()));
+    }
+
+    fn log_key(&self, level: LogLevel, key: LogKey, args: Vec<String>) {
+        let _ =
+            self.tx
+                .send_blocking(WorkerEvent::Log(level, key, args));
     }
 
     fn confirm(&self, question: &str) -> bool {
@@ -463,8 +470,7 @@ impl AppView {
 
     pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
         let _ = open::that(url);
-        let message = self.lang.fmt(Text::Opening, url);
-        self.push_log(LogLevel::Ok, &message, cx);
+        self.push_log_fmt(LogLevel::Ok, Text::Opening, url, cx);
         cx.notify();
     }
 
@@ -474,7 +480,7 @@ impl AppView {
         // Автоскрытие бейджа теперь драйвит общий драйвер анимаций
         // (см. [`Self::step_animations`]) — без отдельного таймера.
         self.copy_started = Some(Instant::now());
-        self.push_log(LogLevel::Ok, self.lang.t(Text::CardCopied), cx);
+        self.push_log_text(LogLevel::Ok, Text::CardCopied, cx);
         cx.notify();
     }
 
@@ -586,15 +592,16 @@ impl AppView {
             anim_driver_running: false,
             copy_started: None,
         };
-        view.push_log(
+        view.push_log_key(
             LogLevel::Info,
-            &format!("Open AG Patcher v{VERSION} — Rust + GPUI"),
+            LogKey::Startup,
+            vec![VERSION.to_string()],
             cx,
         );
         view.refresh_cards();
         #[cfg(unix)]
         if !open_ag_patcher::utils::admin::is_admin() {
-            view.push_log(LogLevel::Warn, view.tr(Text::SudoHint), cx);
+            view.push_log_text(LogLevel::Warn, Text::SudoHint, cx);
         }
         view.start_update_check(cx, true);
         view.start_anim_driver(cx);
@@ -604,12 +611,17 @@ impl AppView {
         view
     }
 
-    pub(crate) fn push_log(&mut self, level: LogLevel, text: &str, cx: &mut Context<Self>) {
+    fn insert_log(
+        &mut self,
+        level: LogLevel,
+        content: LogContent,
+        cx: &mut Context<Self>,
+    ) {
         self.logs.insert(
             0,
             LogEntry {
                 level,
-                text: text.to_string(),
+                content,
                 born_at: Instant::now(),
             },
         );
@@ -619,6 +631,39 @@ impl AppView {
         // Появление новых записей анимируется общим драйвером анимаций —
         // независимо от того, в фокусе ли окно.
         self.start_anim_driver(cx);
+    }
+
+    pub(crate) fn push_log_key(
+        &mut self,
+        level: LogLevel,
+        key: LogKey,
+        args: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.insert_log(level, LogContent::Key(key, args), cx);
+    }
+
+    pub(crate) fn push_log_text(
+        &mut self,
+        level: LogLevel,
+        text: Text,
+        cx: &mut Context<Self>,
+    ) {
+        self.insert_log(level, LogContent::Text(text), cx);
+    }
+
+    pub(crate) fn push_log_fmt(
+        &mut self,
+        level: LogLevel,
+        text: Text,
+        arg: impl std::fmt::Display,
+        cx: &mut Context<Self>,
+    ) {
+        self.insert_log(level, LogContent::TextArg(text, arg.to_string()), cx);
+    }
+
+    pub(crate) fn push_log_raw(&mut self, level: LogLevel, text: &str, cx: &mut Context<Self>) {
+        self.insert_log(level, LogContent::Raw(text.to_string()), cx);
     }
 
     /// Сохраняет текущие пути целей в настройки.
@@ -705,7 +750,10 @@ impl AppView {
 
     fn handle_worker_event(&mut self, event: WorkerEvent, cx: &mut Context<Self>) {
         match event {
-            WorkerEvent::Log(level, text) => self.push_log(level, &text, cx),
+            WorkerEvent::Log(level, key, args) => {
+                self.push_log_key(level, key, args, cx);
+            }
+            WorkerEvent::RawLog(level, text) => self.push_log_raw(level, &text, cx),
             WorkerEvent::Confirm { question, reply } => {
                 self.modal = Some(Modal::Confirm { question, reply });
                 self.modal_seq = self.modal_seq.wrapping_add(1);
@@ -779,10 +827,9 @@ impl AppView {
     /// Пишет в лог рекомендацию включить VPN со ссылкой на бесплатные конфиги,
     /// когда фоновая (тихая) проверка обновлений завершилась сетевой ошибкой.
     fn log_update_network_error(&mut self, cx: &mut Context<Self>) {
-        self.push_log(LogLevel::Warn, self.tr(Text::UpdateNetError), cx);
-        self.push_log(LogLevel::Hint, self.tr(Text::VpnHint), cx);
-        let configs = self.lang.fmt(Text::VpnConfigs, GOIDA_VPN_URL);
-        self.push_log(LogLevel::Hint, &configs, cx);
+        self.push_log_text(LogLevel::Warn, Text::UpdateNetError, cx);
+        self.push_log_text(LogLevel::Hint, Text::VpnHint, cx);
+        self.push_log_fmt(LogLevel::Hint, Text::VpnConfigs, GOIDA_VPN_URL, cx);
     }
 
     pub(crate) fn ensure_discovered(&mut self) {
@@ -799,14 +846,12 @@ impl AppView {
             return;
         }
         let Some(path) = self.main_js_path.clone() else {
-            let msg = self.tr(Text::IdePathUnset);
-            self.push_log(LogLevel::Warn, msg, cx);
+            self.push_log_text(LogLevel::Warn, Text::IdePathUnset, cx);
             self.open_custom_path(PathKind::Ide, cx);
             return;
         };
         if !path.is_file() {
-            let msg = self.tr(Text::IdeMainJsMissing);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::IdeMainJsMissing, cx);
             self.open_custom_path(PathKind::Ide, cx);
             return;
         }
@@ -815,8 +860,7 @@ impl AppView {
 
     pub(crate) fn on_restore_ide(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.main_js_path.clone() else {
-            let msg = self.tr(Text::IdePathUnsetVerbose);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::IdePathUnsetVerbose, cx);
             cx.notify();
             return;
         };
@@ -828,14 +872,12 @@ impl AppView {
             return;
         }
         let Some(path) = self.manager_path.clone() else {
-            let msg = self.tr(Text::ManagerPathUnset);
-            self.push_log(LogLevel::Warn, msg, cx);
+            self.push_log_text(LogLevel::Warn, Text::ManagerPathUnset, cx);
             self.open_custom_path(PathKind::Manager, cx);
             return;
         };
         if !path.is_file() {
-            let msg = self.tr(Text::ManagerNotFound);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::ManagerNotFound, cx);
             self.open_custom_path(PathKind::Manager, cx);
             return;
         }
@@ -844,8 +886,7 @@ impl AppView {
 
     pub(crate) fn on_restore_manager(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.manager_path.clone() else {
-            let msg = self.tr(Text::ManagerPathUnsetVerbose);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::ManagerPathUnsetVerbose, cx);
             cx.notify();
             return;
         };
@@ -857,14 +898,12 @@ impl AppView {
             return;
         }
         let Some(path) = self.agy_path.clone() else {
-            let msg = self.tr(Text::AgyPathUnset);
-            self.push_log(LogLevel::Warn, msg, cx);
+            self.push_log_text(LogLevel::Warn, Text::AgyPathUnset, cx);
             self.open_custom_path(PathKind::Agy, cx);
             return;
         };
         if !path.is_file() {
-            let msg = self.tr(Text::AgyBinaryMissing);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::AgyBinaryMissing, cx);
             self.open_custom_path(PathKind::Agy, cx);
             return;
         }
@@ -873,8 +912,7 @@ impl AppView {
 
     pub(crate) fn on_restore_agy(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.agy_path.clone() else {
-            let msg = self.tr(Text::AgyPathUnsetVerbose);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::AgyPathUnsetVerbose, cx);
             cx.notify();
             return;
         };
@@ -896,8 +934,7 @@ impl AppView {
 
     pub(crate) fn on_restore_vscode(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.vscode_path.clone() else {
-            let msg = self.tr(Text::VscodePathUnset);
-            self.push_log(LogLevel::Error, msg, cx);
+            self.push_log_text(LogLevel::Error, Text::VscodePathUnset, cx);
             cx.notify();
             return;
         };
@@ -969,8 +1006,12 @@ impl AppView {
                     PathKind::Ide => {
                         if path.is_file() {
                             self.main_js_path = Some(path.clone());
-                            let msg = self.lang.fmt(Text::IdePathUpdated, path.display());
-                            self.push_log(LogLevel::Ok, &msg, cx);
+                            self.push_log_fmt(
+                                LogLevel::Ok,
+                                Text::IdePathUpdated,
+                                path.display(),
+                                cx,
+                            );
                         } else {
                             let msg = self.tr(Text::MainJsNotFound);
                             if let Some(Modal::CustomPath { error, .. }) = self.modal.as_mut() {
@@ -982,23 +1023,39 @@ impl AppView {
                     }
                     PathKind::Manager => {
                         self.manager_path = Some(path.clone());
-                        let msg = self.lang.fmt(Text::ManagerPathUpdated, path.display());
-                        self.push_log(LogLevel::Ok, &msg, cx);
+                        self.push_log_fmt(
+                            LogLevel::Ok,
+                            Text::ManagerPathUpdated,
+                            path.display(),
+                            cx,
+                        );
                     }
                     PathKind::Agy => {
                         self.agy_path = Some(path.clone());
-                        let msg = self.lang.fmt(Text::AgyPathUpdated, path.display());
-                        self.push_log(LogLevel::Ok, &msg, cx);
+                        self.push_log_fmt(
+                            LogLevel::Ok,
+                            Text::AgyPathUpdated,
+                            path.display(),
+                            cx,
+                        );
                     }
                     PathKind::VscodeJs => {
                         self.vscode_path = Some(path.clone());
-                        let msg = self.lang.fmt(Text::VscodePathUpdated, path.display());
-                        self.push_log(LogLevel::Ok, &msg, cx);
+                        self.push_log_fmt(
+                            LogLevel::Ok,
+                            Text::VscodePathUpdated,
+                            path.display(),
+                            cx,
+                        );
                     }
                     PathKind::VscodeAgy => {
                         self.vscode_agy_path = Some(path.clone());
-                        let msg = self.lang.fmt(Text::VscodeAgyPathUpdated, path.display());
-                        self.push_log(LogLevel::Ok, &msg, cx);
+                        self.push_log_fmt(
+                            LogLevel::Ok,
+                            Text::VscodeAgyPathUpdated,
+                            path.display(),
+                            cx,
+                        );
                     }
                 }
                 self.modal = None;

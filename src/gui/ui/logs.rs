@@ -7,6 +7,7 @@ use open_ag_patcher::interaction::LogLevel;
 
 use crate::gui::app::{AppView, LOG_ANIM_SECS, ease_out_cubic};
 use crate::gui::i18n::Text;
+use crate::gui::models::LogContent;
 use crate::gui::ui::widgets::button;
 
 /// Разбивает строку лога на сегменты: (фрагмент, является_ссылкой).
@@ -90,7 +91,7 @@ impl AppView {
                                         } else {
                                             th.red
                                         }))
-                                        .child(report.title.clone()),
+                                        .child(self.lang.localize_report(&report.title)),
                                 );
                             for (k, v) in &report.rows {
                                 col = col.child(
@@ -99,8 +100,16 @@ impl AppView {
                                         .justify_between()
                                         .gap_3()
                                         .text_xs()
-                                        .child(div().text_color(rgb(th.muted)).child(k.clone()))
-                                        .child(div().text_color(rgb(th.blue)).child(v.clone())),
+                                        .child(
+                                            div()
+                                                .text_color(rgb(th.muted))
+                                                .child(self.lang.localize_report(k)),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_color(rgb(th.blue))
+                                                .child(self.lang.localize_report(v)),
+                                        ),
                                 );
                             }
                             el.child(col)
@@ -147,7 +156,15 @@ impl AppView {
                                     LogLevel::Warn | LogLevel::Error => "[!]",
                                     LogLevel::Cancel => "[x]",
                                 };
-                                let line = format!("{prefix} {}", entry.text);
+                                let text = match &entry.content {
+                                    LogContent::Key(key, args) => {
+                                        self.lang.log_line(entry.level, *key, args)
+                                    }
+                                    LogContent::Text(text) => self.lang.t(*text).to_string(),
+                                    LogContent::TextArg(text, arg) => self.lang.fmt(*text, arg),
+                                    LogContent::Raw(raw) => raw.clone(),
+                                };
+                                let line = format!("{prefix} {text}");
                                 let segments = log_line_segments(&line);
                                 if !segments.iter().any(|(_, is_link)| *is_link) {
                                     return div()
@@ -190,15 +207,17 @@ impl AppView {
                                                 .child(url.clone())
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     if open::that(url.as_str()).is_ok() {
-                                                        this.push_log(
+                                                        this.push_log_key(
                                                             LogLevel::Ok,
-                                                            &format!("Opening: {url}"),
+                                                            open_ag_patcher::log_text::LogKey::OpeningLink,
+                                                            vec![url.clone()],
                                                             cx,
                                                         );
                                                     } else {
-                                                        this.push_log(
+                                                        this.push_log_key(
                                                             LogLevel::Error,
-                                                            &format!("Could not open link: {url}"),
+                                                            open_ag_patcher::log_text::LogKey::CouldNotOpenLink,
+                                                            vec![url.clone()],
                                                             cx,
                                                         );
                                                     }

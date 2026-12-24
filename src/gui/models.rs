@@ -3,6 +3,7 @@ use std::time::Instant;
 use async_channel::Sender;
 
 use open_ag_patcher::interaction::LogLevel;
+use open_ag_patcher::log_text::LogKey;
 
 use crate::gui::i18n::{Lang, Text};
 use crate::gui::icons;
@@ -138,9 +139,22 @@ impl PathKind {
     }
 }
 
+#[derive(Clone)]
+pub enum LogContent {
+    /// Localizable message from the patcher core, translated at render time
+    /// using the currently selected language.
+    Key(LogKey, Vec<String>),
+    /// Static UI translation key.
+    Text(Text),
+    /// UI translation key with a single `{}` placeholder argument.
+    TextArg(Text, String),
+    /// Already-formatted text (fallback for raw interaction messages).
+    Raw(String),
+}
+
 pub struct LogEntry {
     pub level: LogLevel,
-    pub text: String,
+    pub content: LogContent,
     /// Момент появления записи — используется для анимации в панели вывода.
     pub born_at: Instant,
 }

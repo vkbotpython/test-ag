@@ -2,6 +2,7 @@ pub mod agy;
 pub mod constants;
 pub mod ide;
 pub mod interaction;
+pub mod log_text;
 pub mod manager;
 pub mod utils;
 pub mod vscode;
