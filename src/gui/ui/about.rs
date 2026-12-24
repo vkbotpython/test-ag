@@ -234,95 +234,105 @@ impl AppView {
                     .child(
                         div()
                             .flex()
-                            .flex_wrap()
+                            .flex_col()
                             .gap_2()
                             .child(
-                                social_card(
-                                    "social-telegram",
-                                    icons::TELEGRAM,
-                                    "Telegram",
-                                    "@avencoresyt",
-                                    0x2aabee,
-                                    th,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| this.open_link("https://t.me/avencoresyt", cx),
-                                )),
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(
+                                        social_card(
+                                            "social-telegram",
+                                            icons::TELEGRAM,
+                                            "Telegram",
+                                            "@avencoresyt",
+                                            0x2aabee,
+                                            th,
+                                        )
+                                        .on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                this.open_link("https://t.me/avencoresyt", cx)
+                                            },
+                                        )),
+                                    )
+                                    .child(
+                                        social_card(
+                                            "social-chat",
+                                            icons::CHAT,
+                                            self.tr("Telegram Chat", "Telegram-чат"),
+                                            "t.me/avencoreschat",
+                                            0x229ed9,
+                                            th,
+                                        )
+                                        .on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                this.open_link("https://t.me/avencoreschat", cx)
+                                            },
+                                        )),
+                                    )
+                                    .child(
+                                        social_card(
+                                            "social-youtube",
+                                            icons::YOUTUBE,
+                                            "YouTube",
+                                            "@avencores",
+                                            0xff0033,
+                                            th,
+                                        )
+                                        .on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                this.open_link("https://youtube.com/@avencores", cx)
+                                            },
+                                        )),
+                                    ),
                             )
                             .child(
-                                social_card(
-                                    "social-chat",
-                                    icons::CHAT,
-                                    self.tr("Telegram Chat", "Telegram-чат"),
-                                    "t.me/avencoreschat",
-                                    0x229ed9,
-                                    th,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.open_link("https://t.me/avencoreschat", cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                social_card(
-                                    "social-youtube",
-                                    icons::YOUTUBE,
-                                    "YouTube",
-                                    "@avencores",
-                                    0xff0033,
-                                    th,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.open_link("https://youtube.com/@avencores", cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                social_card(
-                                    "social-vk",
-                                    icons::VK,
-                                    "VK",
-                                    "vk.ru/avencoresreuploads",
-                                    0x0077ff,
-                                    th,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.open_link("https://vk.ru/avencoresreuploads", cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                social_card(
-                                    "social-dzen",
-                                    icons::DZEN,
-                                    "Dzen",
-                                    "dzen.ru/avencores",
-                                    0x7c3aed,
-                                    th,
-                                )
-                                .on_click(cx.listener(
-                                    |this, _, _, cx| {
-                                        this.open_link("https://dzen.ru/avencores", cx)
-                                    },
-                                )),
-                            )
-                            .child(
-                                social_card(
-                                    "social-gitlab",
-                                    icons::GITLAB,
-                                    "GitLab",
-                                    "open-antigravity-patcher",
-                                    0xfc6d26,
-                                    th,
-                                )
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.open_link(REPOSITORY_URL, cx)
-                                    }),
-                                ),
+                                div()
+                                    .flex()
+                                    .gap_2()
+                                    .child(
+                                        social_card(
+                                            "social-vk",
+                                            icons::VK,
+                                            "VK",
+                                            "vk.ru/avencoresreuploads",
+                                            0x0077ff,
+                                            th,
+                                        )
+                                        .on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                this.open_link("https://vk.ru/avencoresreuploads", cx)
+                                            },
+                                        )),
+                                    )
+                                    .child(
+                                        social_card(
+                                            "social-dzen",
+                                            icons::DZEN,
+                                            "Dzen",
+                                            "dzen.ru/avencores",
+                                            0x7c3aed,
+                                            th,
+                                        )
+                                        .on_click(cx.listener(
+                                            |this, _, _, cx| {
+                                                this.open_link("https://dzen.ru/avencores", cx)
+                                            },
+                                        )),
+                                    )
+                                    .child(
+                                        social_card(
+                                            "social-gitlab",
+                                            icons::GITLAB,
+                                            "GitLab",
+                                            "open-antigravity-patcher",
+                                            0xfc6d26,
+                                            th,
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.open_link(REPOSITORY_URL, cx)
+                                        })),
+                                    ),
                             ),
                     ),
             )

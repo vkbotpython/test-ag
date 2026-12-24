@@ -224,7 +224,7 @@ pub(crate) fn social_card(
         .flex()
         .items_center()
         .gap_2()
-        .w(px(226.))
+        .flex_1()
         .p_3()
         .rounded_lg()
         .border_1()
