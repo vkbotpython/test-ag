@@ -1,4 +1,4 @@
-use gpui::{Context, Div, FontWeight, div, prelude::*, rgb};
+use gpui::{AnyView, Context, Div, FontWeight, SharedString, Window, div, prelude::*, rgb};
 
 use open_ag_patcher::constants::VERSION;
 use open_ag_patcher::utils::update::UpdateResult;
@@ -7,7 +7,32 @@ use crate::gui::app::AppView;
 use crate::gui::i18n::Lang;
 use crate::gui::icons;
 use crate::gui::theme::ThemeKind;
-use crate::gui::ui::widgets::{button, icon_button, lang_button, pill};
+use crate::gui::ui::widgets::{icon_button, lang_button, pill};
+
+/// Small floating view shown as a tooltip above the icon-only header buttons so
+/// their meaning stays discoverable without consuming horizontal space.
+struct HeaderTooltip {
+    text: SharedString,
+    bg: u32,
+    fg: u32,
+    border: u32,
+}
+
+impl Render for HeaderTooltip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(self.border))
+            .bg(rgb(self.bg))
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(self.fg))
+            .child(self.text.clone())
+    }
+}
 
 impl AppView {
     pub(crate) fn render_header(&self, cx: &mut Context<Self>) -> Div {
@@ -51,8 +76,14 @@ impl AppView {
             self.tr("Check updates", "Проверить обновления")
         };
         let about_label = self.tr("About", "О программе");
+        let repo_label = self.tr("Open GitLab", "Открыть GitLab");
         let lang_label_ru = self.tr("RU", "RU");
         let lang_label_en = self.tr("EN", "EN");
+
+        // Shared tooltip styling so the icon buttons stay self-explanatory.
+        let tip_bg = th.panel_2;
+        let tip_fg = th.text;
+        let tip_border = th.border;
 
         div()
             .flex()
@@ -97,15 +128,39 @@ impl AppView {
                     .flex_none()
                     .gap_2()
                     .child(
-                        button("btn-update", update_label, th.blue, th.on_accent)
+                        icon_button("btn-update", icons::REFRESH, th.on_accent, th.blue, th.blue)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(update_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
                             .on_click(cx.listener(|this, _, _, cx| this.on_check_updates(cx))),
                     )
                     .child(
-                        button("btn-repo", "GitLab", th.neutral_btn, th.text)
+                        icon_button("btn-repo", icons::GITLAB, th.text, th.neutral_btn, th.border)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(repo_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
                             .on_click(cx.listener(|this, _, _, cx| this.on_open_repo(cx))),
                     )
                     .child(
-                        button("btn-about", about_label, th.neutral_btn, th.text)
+                        icon_button("btn-about", icons::INFO, th.text, th.neutral_btn, th.border)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(about_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
                             .on_click(cx.listener(|this, _, _, cx| this.open_about(cx))),
                     )
                     .child(
