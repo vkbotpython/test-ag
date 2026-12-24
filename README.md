@@ -25,6 +25,10 @@
   <a href="https://gitlab.com/avencores/open-antigravity-patcher/-/work_items?type=ISSUE"><img src="https://img.shields.io/gitlab/issues/open/avencores/open-antigravity-patcher?style=for-the-badge" alt="Open GitLab issues"></a>
 </p>
 
+<p align="center">
+  <img src="https://i.ibb.co/XxS73bFH/image.png" alt="Интерфейс Open AG Patcher" width="800">
+</p>
+
 Опенсорс патчер для Antigravity 2.0, Antigravity IDE, Antigravity CLI и расширения Google Antigravity для VS Code: снимает регионные ограничения без VPN и смены региона аккаунта Google. Опенсурс аналог утилиты [Antigravity IDE в России без VPN и смены региона аккаунта Google](https://github.com/confeden/Antigravity).
 
 > 🖥️ Кроссплатформенное десктопное GUI на **Rust** с интерфейсом на [GPUI](https://github.com/zed-industries/gpui) (тот же UI-фреймворк, что использует Zed).
