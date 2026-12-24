@@ -789,42 +789,55 @@ chmod +x build.sh
 
 ## Структура проекта
 
-- `Cargo.toml` / `Cargo.lock` — манифест Rust-проекта, зависимости, `[[test]]` для четырёх compat-тестов.
+- `Cargo.toml` / `Cargo.lock` — манифест Rust-проекта, зависимости (GPUI, rustls/ureq, regex, serde и др.), профили сборки и `[[test]]` для четырёх compat-тестов.
+- `.github/workflows/build-rust.yml` / `.gitlab-ci.yml` — CI-сборки для Windows (x64/ARM64), Linux (x64/ARM64) и macOS.
+- `.gitignore` / `.gitattributes` — игнорирование артефактов сборки, бэкапов и локальных файлов; нормализация переводов строк в скриптах.
 - `build.rs` — встраивание иконки (`assets/icon.ico`, resource ID 1 — её же использует GPUI для окна) и version-info в Windows exe через `winresource`.
 - `build.bat` / `build.ps1` / `build.sh` — скрипты локальной сборки (Windows cmd, PowerShell, Linux/macOS/Git Bash) с выкладкой артефакта в `dist/`.
-- `src/main.rs` — минимальная точка входа: разбор аргументов, повышение прав (UAC) и создание окна GPUI. На Windows собирается как GUI-приложение (`windows_subsystem = "windows"`) без окна CMD.
+- `LICENSE` — текст лицензии GPL-3.0.
+- `src/main.rs` — точка входа: разбор аргументов, повышение прав (UAC на Windows только для GUI), запуск окна GPUI с сохранёнными границами и автоматический откат на интерактивное CLI-меню, если GUI недоступен (headless-сессия или ошибка OpenGL). На Windows собирается как GUI-приложение (`windows_subsystem = "windows"`) без окна CMD.
+- `src/cli.rs` — CLI-режим и интерактивное меню: парсинг `--cli`/`--gui`, `--path`, `--lang`, `--no-node`, `AG_UNBLOCK_LANG`, команды `status`, `apply`, `revert`, `verify`, `flow-ext`, `add-path`, `support`, `help`, `version`, меню PATCH/RESTORE/TOOLS, подтверждения и captcha.
+- `src/cli_ui.rs` — отрисовка консольного UI: подключение/настройка консоли на Windows (UTF-8, ANSI, attach к родительскому терминалу), цвета, рамки, баннер, панели отчётов, логи, сводка по целям, экран «О программе», промпты.
+- `src/flow_ext.rs` — встроенное расширение для Google Flow (`manifest.json` + `flow-patch.js` с патчем ответов `batchexecute` в MAIN world), распаковка в `ag-unblock-flow-ext` и открытие папки.
+- `src/net.rs` — сетевая диагностика для `verify`: DNS (IPv4/IPv6), TLS и сертификаты, GeoIP/Cloudflare trace, проверка loopback-редиректов и пробные запросы к gate-хостам и `oauth2.googleapis.com`; двуязычный вывод.
+- `src/log_text.rs` — каталог `LogKey` и английские шаблоны логов, форматирование `{0}`-плейсхолдеров и декорирование строк.
+- `src/lib.rs` — корневая библиотека: подключение модулей, `compare_versions`, `version_gte`, `is_valid_version`.
+- `src/constants.rs` — версии, минимальные версии Antigravity, URL (GitLab, SourceForge, соцсети, первоисточники), GUID реестра, константы.
+- `src/interaction.rs` — трейт `Interaction` (логи, подтверждения, captcha, отчёты), `LogLevel`, `OpReport` и `AutoInteraction` для тестов.
 - `src/gui/` — модульный GUI-слой:
-  - `app.rs` — состояние `AppView`, фоновые воркеры, действия патчинга/восстановления, проверка обновлений, копирование карты.
-  - `models.rs` — модели `TargetCard`, `PathKind`, `LogEntry`, `Modal`.
-  - `theme.rs` — тёмная и светлая палитры тем.
-  - `i18n.rs` — локализация RU/EN.
-  - `settings.rs` — загрузка и сохранение языка/темы в `settings.json`.
-  - `icons.rs` — SVG-иконки соцсетей, карты, копирования, солнца и луны.
+  - `app.rs` — состояние `AppView`, фоновые воркеры и события, анимации, действия патчинга/восстановления/verify/Flow, проверка обновлений, пользовательские пути, сохранение окна, копирование карты.
+  - `models.rs` — модели `TargetCard`, `PathKind`, `LogContent`, `LogEntry`, `Modal`.
+  - `theme.rs` — тёмная и светлая палитры (`Theme`, `ThemeKind`) и плавная интерполяция тем.
+  - `settings.rs` — загрузка и сохранение `settings.json`: язык (с автоопределением системной локали), тема, границы окна и пользовательские пути.
+  - `i18n.rs` — перечисление `Lang` (49 языков), `Region`, ключи `Text` и хелперы локализации.
+  - `i18n/locales.rs`, `i18n/locales/*.rs` — 49 каталогов строк интерфейса.
+  - `i18n/logs.rs`, `i18n/logs/*.rs` — 49 локализаций шаблонов логов.
+  - `i18n/report.rs` — локализация текста отчётов операций.
+  - `i18n/flags.rs`, `i18n/flags/*.png` — PNG-флаги стран для меню выбора языка (45 файлов).
+  - `icons.rs` — SVG-иконки соцсетей, карты, копирования, темы, целей и встроенная иконка приложения.
   - `constants.rs` — реквизиты карты для блока доната.
-  - `ui/mod.rs` — общий layout приложения и `Render for AppView`.
-  - `ui/header.rs` — шапка с переключателями языка и темы.
+  - `ui/mod.rs` — общий layout приложения, `Render for AppView` и кастомный скроллбар списка целей.
+  - `ui/header.rs` — шапка с иконками-кнопками и тултипами (обновления, verify, Flow, тема, язык) и триггером меню языков.
+  - `ui/lang_menu.rs` — выпадающее меню выбора языка с поиском и группировкой по регионам.
   - `ui/cards.rs` — карточки целей и их действия.
-  - `ui/logs.rs` — панель вывода и футер.
-  - `ui/modals.rs` — модальные окна подтверждения, captcha, выбора пути и текстового ввода.
-  - `ui/about.rs` — окно «О программе» с описанием патчей, соцсетями и блоком доната.
-  - `ui/widgets.rs` — переиспользуемые виджеты (кнопки, пилюли, флаги, карточки соцсетей и фич).
-- `src/lib.rs` — корневая библиотека, сравнение версий, подключение модулей.
-- `src/constants.rs` — версии, URL, GUID реестра, константы.
-- `src/interaction.rs` — трейт `Interaction` (логи, подтверждения, captcha) и `AutoInteraction` для тестов.
+  - `ui/logs.rs` — панель вывода (кликабельные URL, копирование) и футер.
+  - `ui/modals.rs` — модальные окна подтверждения, captcha, выбора пути, текстового ввода и «О программе».
+  - `ui/about.rs` — окно «О программе» с описанием патчей, соцсетями, иконкой и блоком доната.
+  - `ui/widgets.rs` — переиспользуемые виджеты (кнопки, иконки-кнопки, пилюли, флаги, карточки соцсетей и фич).
 - `src/utils/` — системные утилиты:
-  - `file.rs` — SHA-256, размеры, POSIX-права, macOS `codesign`/`xattr`/`chflags`.
+  - `file.rs` — SHA-256, размеры и `format_bytes`, домашние каталоги (`SUDO_USER`), POSIX-права, бэкапы/удаление, macOS bundle/`chflags`/`xattr`/`codesign`.
   - `atomic.rs` — валидируемая запись бинарей и атомарная замена на POSIX.
   - `binary.rs` — общие операции бинарного патча (блокировка, бэкап `.agybak`, запись, копирование в `~/.local/bin`).
   - `literal.rs` — бинарный патч `ineligible` → `inexigible`, `LiteralGate`, статусы.
   - `admin.rs` — проверка/повышение прав (UAC), завершение процессов.
   - `captcha.rs` — математическая captcha для повторного патча.
-  - `update.rs` — проверка обновлений SourceForge, открытие ссылок, обработка ошибок патча.
-- `src/ide/` — поиск и патч Antigravity IDE (`main.js`, regex `isGoogleInternal`, `node --check`, чистка кэшей).
-- `src/agy/` — поиск и бинарный патч Antigravity CLI (`agy`/`agy.exe`).
-- `src/manager/` — поиск и бинарный патч Antigravity Manager (`language_server`/`language_server.exe`), чтение версии из `app.asar`.
-- `src/vscode/` — поиск и патч расширения `google.google-antigravity` (`extension.js`) и скачанного им бинаря в `~/.gemini/bin`.
+  - `update.rs` — проверка обновлений SourceForge (RSS), открытие ссылок/issues, обработка ошибок патча.
+- `src/ide/` — `discovery.rs` (поиск `main.js`, версия из реестра/dpkg/rpm/`package.json`, проверка минимальной версии) и `patcher.rs` (патч `isGoogleInternal`, `node --check`, чистка кэшей, бэкап/restore, переподпись macOS).
+- `src/agy/` — `discovery.rs` и `patcher.rs`: поиск и бинарный патч Antigravity CLI (`agy`/`agy.exe`).
+- `src/manager/` — `discovery.rs` и `patcher.rs`: поиск и бинарный патч Antigravity Manager (`language_server`/`language_server.exe`), чтение версии из `app.asar`.
+- `src/vscode/` — `discovery.rs` и `patcher.rs`: поиск и патч расширения `google.google-antigravity` (`extension.js`) и скачанного им бинаря в `~/.gemini/bin`.
 - `test-support/mod.rs` — общие helpers для интеграционных тестов (HTTP, кэш, распаковка tar.gz/zip/deb, `node --check`).
-- `test-agy/`, `test-vscode/`, `test-ide/`, `test-manager/` — Rust integration-тесты и `AGENTS.md` для каждого гейта.
+- `test-agy/cli_releases.rs`, `test-manager/manager_release.rs`, `test-ide/ide_release.rs`, `test-vscode/extension_release.rs` — Rust integration-тесты совместимости скачиваемых релизов; рядом с каждым лежит `AGENTS.md` с описанием гейта.
 - `assets/icon.ico` — иконка приложения.
 
 # 📜 Лицензия и атрибуция
