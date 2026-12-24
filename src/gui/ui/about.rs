@@ -214,7 +214,18 @@ impl AppView {
                                     .text_color(rgb(th.muted))
                                     .child(socials_title),
                             )
-                            .child(div().text_xs().text_color(rgb(th.yellow)).child(author)),
+                            .child(
+                                div()
+                                    .id("about-author-link")
+                                    .text_xs()
+                                    .text_color(rgb(th.yellow))
+                                    .cursor_pointer()
+                                    .hover(|style| style.opacity(0.8))
+                                    .child(author)
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.open_link("https://gitlab.com/avencores", cx)
+                                    })),
+                            ),
                     )
                     .child(
                         div()
