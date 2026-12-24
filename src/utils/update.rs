@@ -50,21 +50,23 @@ pub fn parse_latest_sourceforge_version(rss: &str) -> Option<String> {
 }
 
 fn fetch_latest_release(timeout: u64) -> (Option<String>, Option<String>) {
-    let agent = match ureq::AgentBuilder::new()
-        .timeout(std::time::Duration::from_secs(timeout))
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(timeout)))
         .build()
+        .into();
+    let mut resp = match agent
         .get(SOURCEFORGE_RSS_URL)
-        .set(
+        .header(
             "Accept",
             "application/rss+xml, application/xml;q=0.9, */*;q=0.8",
         )
-        .set("User-Agent", &format!("OpenAGPatcher/{VERSION}"))
+        .header("User-Agent", &format!("OpenAGPatcher/{VERSION}"))
         .call()
     {
         Ok(resp) => resp,
         Err(_) => return (None, None),
     };
-    let body = match agent.into_string() {
+    let body = match resp.body_mut().read_to_string() {
         Ok(b) => b,
         Err(_) => return (None, None),
     };

@@ -15,33 +15,30 @@ pub fn skip(reason: &str) {
 }
 
 pub fn http_agent(timeout_secs: u64) -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(timeout_secs))
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(timeout_secs)))
         .build()
+        .into()
 }
 
 pub fn http_get_string(url: &str, timeout_secs: u64) -> Result<String, String> {
     let agent = http_agent(timeout_secs);
-    let resp = agent
+    let mut resp = agent
         .get(url)
-        .set("User-Agent", UA)
+        .header("User-Agent", UA)
         .call()
         .map_err(|e| e.to_string())?;
-    resp.into_string().map_err(|e| e.to_string())
+    resp.body_mut().read_to_string().map_err(|e| e.to_string())
 }
 
 pub fn http_get_bytes(url: &str, timeout_secs: u64, headers: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     let agent = http_agent(timeout_secs);
-    let mut req = agent.get(url).set("User-Agent", UA);
+    let mut req = agent.get(url).header("User-Agent", UA);
     for (k, v) in headers {
-        req = req.set(k, v);
+        req = req.header(*k, *v);
     }
-    let resp = req.call().map_err(|e| e.to_string())?;
-    let mut buf = Vec::new();
-    resp.into_reader()
-        .read_to_end(&mut buf)
-        .map_err(|e| e.to_string())?;
-    Ok(buf)
+    let mut resp = req.call().map_err(|e| e.to_string())?;
+    resp.body_mut().read_to_vec().map_err(|e| e.to_string())
 }
 
 pub fn http_json(url: &str, timeout_secs: u64, headers: &[(&str, &str)]) -> Result<serde_json::Value, String> {
@@ -59,14 +56,14 @@ pub fn download_to_file(
     for _ in 0..attempts {
         let result = (|| -> Result<(), String> {
             let agent = http_agent(300);
-            let resp = agent
+            let mut resp = agent
                 .get(url)
-                .set("User-Agent", UA)
+                .header("User-Agent", UA)
                 .call()
                 .map_err(|e| e.to_string())?;
-            let mut reader = resp.into_reader();
             let mut file = fs::File::create(dest).map_err(|e| e.to_string())?;
-            std::io::copy(&mut reader, &mut file).map_err(|e| e.to_string())?;
+            std::io::copy(&mut resp.body_mut().as_reader(), &mut file)
+                .map_err(|e| e.to_string())?;
             file.flush().map_err(|e| e.to_string())?;
             drop(file);
             if let Some(expected) = expected_size {
@@ -86,6 +83,13 @@ pub fn download_to_file(
     Err(last_err)
 }
 
+fn hex_bytes<T>(bytes: impl IntoIterator<Item = T>) -> String
+where
+    T: std::fmt::LowerHex,
+{
+    bytes.into_iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn sha256_file(path: &Path) -> Result<String, String> {
     let mut file = fs::File::open(path).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
@@ -97,7 +101,11 @@ pub fn sha256_file(path: &Path) -> Result<String, String> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
 }
 
 pub fn percent_decode(s: &str) -> String {
@@ -130,11 +138,11 @@ pub fn cache_path(workdir: &Path, url: &str, token_re: &str, fallback: &str) -> 
     let token = regex_capture(token_re, url).unwrap_or_else(|| {
         let mut h = Sha256::new();
         h.update(url.as_bytes());
-        format!("{:x}", h.finalize())[..12].to_string()
+        hex_bytes(h.finalize().iter())[..12].to_string()
     });
     let mut h = Sha256::new();
     h.update(url.as_bytes());
-    let url_hash = format!("{:x}", h.finalize())[..12].to_string();
+    let url_hash = hex_bytes(h.finalize().iter())[..12].to_string();
     workdir
         .join(format!("{}-{}-{}", token.replace('/', "_"), url_hash, name))
         .to_string_lossy()
@@ -185,7 +193,10 @@ pub fn safe_extract_zip_bytes(bytes: &[u8], dest: &Path) -> Result<(), String> {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
         let enclosed = match entry.enclosed_name() {
             Some(p) => p.to_path_buf(),
-            None => return Err(format!("unsafe path in zip: {}", entry.name())),
+            None => {
+                let name = entry.name().map_err(|e| e.to_string())?;
+                return Err(format!("unsafe path in zip: {name}"));
+            }
         };
         let out_path = dest.join(enclosed);
         if entry.is_dir() {

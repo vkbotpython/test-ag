@@ -1,11 +1,11 @@
-use rand::Rng;
+use rand::RngExt;
 
 use crate::interaction::Interaction;
 
 pub fn generate_math_captcha() -> (String, String) {
-    let mut rng = rand::thread_rng();
-    let a = rng.gen_range(10..=99);
-    let b = rng.gen_range(10..=99);
+    let mut rng = rand::rng();
+    let a = rng.random_range(10..=99);
+    let b = rng.random_range(10..=99);
     (format!("{a} + {b} = ?"), (a + b).to_string())
 }
 

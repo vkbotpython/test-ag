@@ -23,7 +23,11 @@ fn read_zip_entry(bytes: &[u8], suffix: &str) -> Result<Option<Vec<u8>>, String>
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
-        if entry.name().ends_with(suffix) {
+        if entry
+            .name()
+            .map_err(|e| e.to_string())?
+            .ends_with(suffix)
+        {
             let mut out = Vec::new();
             entry.read_to_end(&mut out).map_err(|e| e.to_string())?;
             return Ok(Some(out));
