@@ -4,12 +4,13 @@
 
 mod gui;
 
-use gpui::{App, Bounds, WindowBounds, WindowOptions, prelude::*, px, size};
+use gpui::{App, Bounds, WindowBounds, WindowOptions, point, prelude::*, px, size};
 use gpui_platform::application;
 
 use open_ag_patcher::constants::VERSION;
 
 use crate::gui::app::AppView;
+use crate::gui::settings::load_settings;
 
 #[cfg(not(any(windows, unix)))]
 fn is_admin_platform() -> bool {
@@ -41,8 +42,18 @@ fn main() {
         }
     }
 
+    // Сохранённая геометрия окна: если пользователь менял размер/положение,
+    // восстанавливаем его; иначе — по центру экрана.
+    let saved_window = load_settings().window;
+
     application().run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1240.), px(820.)), cx);
+        let bounds = match saved_window {
+            Some([x, y, w, h]) => Bounds {
+                origin: point(px(x), px(y)),
+                size: size(px(w), px(h)),
+            },
+            None => Bounds::centered(None, size(px(1240.), px(820.)), cx),
+        };
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

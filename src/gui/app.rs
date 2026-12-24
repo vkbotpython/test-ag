@@ -27,7 +27,9 @@ use open_ag_patcher::vscode::patcher as vscode_patcher;
 use crate::gui::constants::CARD_NUMBER_DIGITS;
 use crate::gui::i18n::{Lang, Text};
 use crate::gui::models::{LogEntry, Modal, PathKind, TargetCard};
-use crate::gui::settings::{load_settings, save_settings};
+use crate::gui::settings::{
+    MIN_WINDOW_SIDE, SavedPaths, WindowRect, load_settings, save_paths, save_settings, save_window,
+};
 use crate::gui::theme::{Theme, ThemeKind, lerp_theme};
 
 const THEME_ANIM_SECS: f32 = 0.34;
@@ -36,6 +38,8 @@ const LANG_FADE_OUT_SECS: f32 = 0.10;
 const LANG_FADE_IN_SECS: f32 = 0.20;
 pub(crate) const LOG_ANIM_SECS: f32 = 0.28;
 const FRAME_MS: u64 = 16;
+/// Пауза между записями геометрии окна в настройки (дебаунс ресайза/переноса).
+const WINDOW_SAVE_DEBOUNCE: Duration = Duration::from_secs(1);
 
 pub(crate) fn ease_out_cubic(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
@@ -149,6 +153,9 @@ pub struct AppView {
     anim_driver_running: bool,
     /// Когда был показан бейдж «скопировано»; двигает его таймер автоскрытия.
     copy_started: Option<Instant>,
+    /// Последняя сохранённая геометрия окна (для дебаунса записи).
+    saved_window: Option<WindowRect>,
+    last_window_save: Instant,
 }
 
 impl AppView {
@@ -476,6 +483,8 @@ impl AppView {
         cx: &mut Context<Self>,
         initial_arg: Option<String>,
     ) -> Self {
+        let settings = load_settings();
+        let saved_paths = settings.paths;
         let mut main_js_path: Option<PathBuf> = None;
         let mut manager_path: Option<PathBuf> = None;
         let mut agy_path: Option<PathBuf> = None;
@@ -504,6 +513,14 @@ impl AppView {
             }
         }
 
+        // Сохранённые пути приоритетнее автопоиска: пользователь задал их
+        // вручную через «Указать путь». Аргумент запуска — приоритетнее них.
+        main_js_path = main_js_path
+            .or_else(|| saved_paths.main_js.clone().filter(|p| p.is_file()));
+        manager_path = manager_path
+            .or_else(|| saved_paths.manager.clone().filter(|p| p.is_file()));
+        agy_path = agy_path.or_else(|| saved_paths.agy.clone().filter(|p| p.is_file()));
+
         if main_js_path.is_none() {
             if let Ok(cwd) = std::env::current_dir() {
                 let local = cwd.join("main.js");
@@ -519,12 +536,19 @@ impl AppView {
             manager_path = find_manager_binary();
             agy_path = find_agy_binary();
         }
-        let vscode_path = find_extension_js();
-        let vscode_agy_path = find_gemini_antigravity_binary();
+        let vscode_path = saved_paths
+            .vscode
+            .clone()
+            .filter(|p| p.is_file())
+            .or_else(find_extension_js);
+        let vscode_agy_path = saved_paths
+            .vscode_agy
+            .clone()
+            .filter(|p| p.is_file())
+            .or_else(find_gemini_antigravity_binary);
 
         let input_focus = cx.focus_handle();
         let lang_search_focus = cx.focus_handle();
-        let (lang, theme_kind) = load_settings();
         let mut view = Self {
             ide: TargetCard::empty(),
             manager: TargetCard::empty(),
@@ -546,12 +570,14 @@ impl AppView {
             input_focus,
             focus_input_next: false,
             started_at: Instant::now(),
-            lang,
+            lang: settings.lang,
             lang_menu_open: false,
             lang_search: String::new(),
             lang_search_focus,
             lang_search_focus_next: false,
-            theme_kind,
+            theme_kind: settings.theme,
+            saved_window: settings.window,
+            last_window_save: Instant::now(),
             about_copied: false,
             modal_seq: 0,
             targets_scroll: ScrollHandle::new(),
@@ -593,6 +619,44 @@ impl AppView {
         // Появление новых записей анимируется общим драйвером анимаций —
         // независимо от того, в фокусе ли окно.
         self.start_anim_driver(cx);
+    }
+
+    /// Сохраняет текущие пути целей в настройки.
+    fn persist_paths(&self) {
+        save_paths(&SavedPaths {
+            main_js: self.main_js_path.clone(),
+            manager: self.manager_path.clone(),
+            agy: self.agy_path.clone(),
+            vscode: self.vscode_path.clone(),
+            vscode_agy: self.vscode_agy_path.clone(),
+        });
+    }
+
+    /// Запоминает геометрию окна: при изменении (не чаще раза в
+    /// [`WINDOW_SAVE_DEBOUNCE`]) записывает её в настройки. Рендер вызывает
+    /// тикер сессии (1 Гц), поэтому финальная позиция после переноса или
+    /// ресайза обязательно попадёт в файл.
+    pub(crate) fn track_window(&mut self, window: &Window) {
+        let bounds = window.bounds();
+        let rect: WindowRect = [
+            bounds.origin.x.into(),
+            bounds.origin.y.into(),
+            bounds.size.width.into(),
+            bounds.size.height.into(),
+        ];
+        if rect[2] < MIN_WINDOW_SIDE || rect[3] < MIN_WINDOW_SIDE {
+            return;
+        }
+        if self.saved_window.is_some_and(|saved| saved == rect) {
+            return;
+        }
+        let now = Instant::now();
+        if now.duration_since(self.last_window_save) < WINDOW_SAVE_DEBOUNCE {
+            return;
+        }
+        self.last_window_save = now;
+        self.saved_window = Some(rect);
+        save_window(rect);
     }
 
     pub(crate) fn refresh_cards(&mut self) {
@@ -943,6 +1007,7 @@ impl AppView {
                 }
                 self.modal = None;
                 self.refresh_cards();
+                self.persist_paths();
             }
             _ => {
                 let msg = self.lang.fmt(Text::ResolveFailed, kind.title());

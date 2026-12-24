@@ -56,6 +56,7 @@ impl AppView {
 
 impl Render for AppView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.track_window(window);
         if self.focus_input_next {
             self.focus_input_next = false;
             window.focus(&self.input_focus, cx);

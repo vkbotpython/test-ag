@@ -35,6 +35,7 @@ libc = "0.2.192"
 winreg = "0.56.0"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Security",
     "Win32_System_Threading",
     "Win32_UI_Shell",
