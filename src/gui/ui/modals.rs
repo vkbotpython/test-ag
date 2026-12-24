@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use crate::gui::app::AppView;
+use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::{Modal, PathKind};
 use crate::gui::theme::Theme;
@@ -58,9 +59,9 @@ impl AppView {
             Modal::Confirm { question, reply } => {
                 let reply_yes = reply.clone();
                 let reply_no = reply.clone();
-                let title = self.tr("Confirmation", "Подтверждение");
-                let no_label = self.tr("No", "Нет");
-                let yes_label = self.tr("Yes", "Да");
+                let title = self.tr(Text::Confirmation);
+                let no_label = self.tr(Text::No);
+                let yes_label = self.tr(Text::Yes);
                 let question_text = self.lang.tr_worker(question).into_owned();
 
                 let header = div()
@@ -202,7 +203,7 @@ impl AppView {
                         .text_lg()
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(th.yellow))
-                        .child(self.tr("CAPTCHA required", "Требуется капча")),
+                        .child(self.tr(Text::CaptchaRequired)),
                 )
                 .child(
                     div()
@@ -210,10 +211,12 @@ impl AppView {
                         .text_color(rgb(th.text))
                         .child(self.lang.tr_worker(message).into_owned()),
                 )
-                .child(div().text_sm().text_color(rgb(th.muted)).child(self.tr(
-                    "Solve the math expression. Leave empty to cancel.",
-                    "Решите математическое выражение. Оставьте поле пустым для отмены.",
-                )))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgb(th.muted))
+                        .child(self.tr(Text::CaptchaHint)),
+                )
                 .child(
                     div()
                         .text_xl()
@@ -224,7 +227,7 @@ impl AppView {
                 .child(self.render_text_input(
                     "captcha-input",
                     answer,
-                    self.tr("Your answer", "Ваш ответ"),
+                    self.tr(Text::YourAnswer),
                     error.is_some(),
                     cx,
                 ))
@@ -256,7 +259,7 @@ impl AppView {
                         .child(
                             button(
                                 "captcha-cancel",
-                                self.tr("Cancel", "Отмена"),
+                                self.tr(Text::Cancel),
                                 th.neutral_btn,
                                 th.text,
                             )
@@ -270,7 +273,7 @@ impl AppView {
                         .child(
                             button(
                                 "captcha-submit",
-                                self.tr("Submit", "Отправить"),
+                                self.tr(Text::Submit),
                                 th.green,
                                 th.on_accent,
                             )
@@ -279,17 +282,11 @@ impl AppView {
                 ),
             Modal::CustomPath { kind, input, error } => {
                 let kind = *kind;
-                let title = self.tr("Select custom path", "Выберите путь вручную");
-                let subtitle = self.tr(
-                    "Choose a target and enter the path to its binary or folder.",
-                    "Выберите цель и укажите путь к её бинарнику или папке.",
-                );
-                let placeholder = self.tr(
-                    "Paste or type the path here...",
-                    "Вставьте или введите путь...",
-                );
-                let cancel_label = self.tr("Cancel", "Отмена");
-                let apply_label = self.tr("Apply path", "Применить путь");
+                let title = self.tr(Text::SelectPath);
+                let subtitle = self.tr(Text::PathSubtitle);
+                let placeholder = self.tr(Text::PathPlaceholder);
+                let cancel_label = self.tr(Text::Cancel);
+                let apply_label = self.tr(Text::ApplyPath);
                 let has_error = error.is_some();
 
                 let header = div()
@@ -411,7 +408,7 @@ impl AppView {
                                     .text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(th.muted))
-                                    .child(format!("{}:", self.tr("Example", "Пример"))),
+                                    .child(format!("{}:", self.tr(Text::Example))),
                             )
                             .child(
                                 div()
@@ -481,12 +478,8 @@ impl AppView {
                             .flex()
                             .items_center()
                             .gap_3()
-                            .child(key_hint(
-                                "Enter",
-                                self.tr("Apply", "Применить"),
-                                th,
-                            ))
-                            .child(key_hint("Esc", self.tr("Cancel", "Отмена"), th)),
+                            .child(key_hint("Enter", self.tr(Text::Apply), th))
+                            .child(key_hint("Esc", self.tr(Text::Cancel), th)),
                     )
                     .child(
                         div()

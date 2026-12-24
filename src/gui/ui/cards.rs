@@ -1,6 +1,7 @@
 use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, svg};
 
 use crate::gui::app::AppView;
+use crate::gui::i18n::Text;
 use crate::gui::models::{PathKind, TargetCard};
 use crate::gui::ui::widgets::{button, pill};
 
@@ -19,13 +20,13 @@ impl AppView {
     ) -> Div {
         let th = self.theme();
         let status_text = if !card.found {
-            self.tr("Not found", "Не найдено").to_string()
+            self.tr(Text::NotFound).to_string()
         } else if card.unreadable {
-            self.tr("Unreadable", "Нечитаемо").to_string()
+            self.tr(Text::Unreadable).to_string()
         } else if card.patched {
-            self.tr("Already patched", "Уже пропатчено").to_string()
+            self.tr(Text::AlreadyPatched).to_string()
         } else {
-            self.tr("Not patched", "Не пропатчено").to_string()
+            self.tr(Text::NotPatched).to_string()
         };
         let status_color = if !card.found || card.unreadable {
             th.red
@@ -35,13 +36,13 @@ impl AppView {
             th.green
         };
         let found_badge = if card.found {
-            self.tr("FOUND", "ЕСТЬ")
+            self.tr(Text::Found)
         } else {
-            self.tr("MISSING", "НЕТ")
+            self.tr(Text::Missing)
         };
         let found_color = if card.found { th.green } else { th.red };
         let path_display = if !card.found && card.path_display == "Not found" {
-            self.tr("Not found", "Не найдено").to_string()
+            self.tr(Text::NotFound).to_string()
         } else {
             card.path_display.clone()
         };
@@ -52,9 +53,9 @@ impl AppView {
             2 => ("agy-patch", "agy-restore", "agy-path"),
             _ => ("vsc-patch", "vsc-restore", "vsc-path"),
         };
-        let patch_label = self.tr("Patch", "Пропатчить");
-        let restore_label = self.tr("Restore", "Восстановить");
-        let path_label = self.tr("Set path", "Указать путь");
+        let patch_label = self.tr(Text::Patch);
+        let restore_label = self.tr(Text::Restore);
+        let path_label = self.tr(Text::SetPath);
         let mut patch_btn = button(patch_id, patch_label, th.green, th.on_accent).on_click(
             cx.listener(move |this, _, _, cx| match patch_action {
                 0 => this.on_patch_ide(cx),
@@ -82,18 +83,14 @@ impl AppView {
             path_btn = path_btn.opacity(0.6);
         }
         let size_text = if card.size.is_empty() {
-            format!("{}: —", self.tr("Size", "Размер"))
+            format!("{}: —", self.tr(Text::Size))
         } else {
-            format!("{}: {}", self.tr("Size", "Размер"), card.size)
+            format!("{}: {}", self.tr(Text::Size), card.size)
         };
         let version_text = if card.version.is_empty() {
-            format!(
-                "{}: {}",
-                self.tr("Version", "Версия"),
-                self.tr("not detected", "не определена")
-            )
+            format!("{}: {}", self.tr(Text::Version), self.tr(Text::NotDetected))
         } else {
-            format!("{}: {}", self.tr("Version", "Версия"), card.version)
+            format!("{}: {}", self.tr(Text::Version), card.version)
         };
 
         div()

@@ -4,7 +4,7 @@ use open_ag_patcher::constants::VERSION;
 use open_ag_patcher::utils::update::UpdateResult;
 
 use crate::gui::app::AppView;
-use crate::gui::i18n::Lang;
+use crate::gui::i18n::{Lang, Text};
 use crate::gui::icons;
 use crate::gui::theme::ThemeKind;
 use crate::gui::ui::widgets::{icon_button, lang_button, pill, toolbar_divider, toolbar_icon_button};
@@ -38,48 +38,31 @@ impl AppView {
     pub(crate) fn render_header(&self, cx: &mut Context<Self>) -> Div {
         let th = self.theme();
         let status = match &self.update_result {
-            Some(UpdateResult::UpdateAvailable { tag, .. }) => (
-                match self.lang {
-                    Lang::En => format!("Update available: {tag}"),
-                    Lang::Ru => format!("Доступно обновление: {tag}"),
-                },
-                th.yellow,
-            ),
-            Some(UpdateResult::UpToDate) => (
-                match self.lang {
-                    Lang::En => format!("Up to date · v{VERSION}"),
-                    Lang::Ru => format!("Актуальная версия · v{VERSION}"),
-                },
-                th.green,
-            ),
-            Some(UpdateResult::NetworkError) => (
-                self.tr(
-                    "Update check failed — VPN recommended",
-                    "Ошибка проверки — включите VPN",
-                )
-                .to_string(),
-                th.yellow,
-            ),
+            Some(UpdateResult::UpdateAvailable { tag, .. }) => {
+                (self.lang.fmt(Text::UpdateAvailable, tag), th.yellow)
+            }
+            Some(UpdateResult::UpToDate) => (self.lang.fmt(Text::UpToDate, VERSION), th.green),
+            Some(UpdateResult::NetworkError) => {
+                (self.tr(Text::UpdateFailed).to_string(), th.yellow)
+            }
             None => (
                 if self.update_checking {
-                    self.tr("Checking updates...", "Проверка обновлений...")
+                    self.tr(Text::CheckingUpdates)
                 } else {
-                    self.tr("Not checked", "Не проверялось")
+                    self.tr(Text::NotChecked)
                 }
                 .to_string(),
                 th.muted,
             ),
         };
         let update_label = if self.update_checking {
-            self.tr("Checking...", "Проверка...")
+            self.tr(Text::Checking)
         } else {
-            self.tr("Check updates", "Проверить обновления")
+            self.tr(Text::CheckUpdates)
         };
-        let about_label = self.tr("About", "О программе");
-        let repo_label = self.tr("Open GitLab", "Открыть GitLab");
-        let lang_label_ru = self.tr("RU", "RU");
-        let lang_label_en = self.tr("EN", "EN");
-        let theme_label = self.tr("Toggle theme", "Сменить тему");
+        let about_label = self.tr(Text::About);
+        let repo_label = self.tr(Text::OpenGitLab);
+        let theme_label = self.tr(Text::ToggleTheme);
 
         // Shared tooltip styling so the icon buttons stay self-explanatory.
         let tip_bg = th.panel_2;
@@ -125,10 +108,12 @@ impl AppView {
                             )
                             .child(pill(status.0, status.1, th.pill_bg)),
                     )
-                    .child(div().text_sm().text_color(rgb(th.muted)).child(self.tr(
-                        "Region bypass for Antigravity · Clean · No keys · No telemetry",
-                        "Обход региона для Antigravity · Чисто · Без ключей · Без телеметрии",
-                    ))),
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(th.muted))
+                            .child(self.tr(Text::Tagline)),
+                    ),
             )
             .child(
                 // One segmented toolbar holding every header action: the
@@ -182,24 +167,12 @@ impl AppView {
                     )
                     .child(toolbar_divider(th.border))
                     .child(
-                        lang_button(
-                            "lang-ru",
-                            Lang::Ru,
-                            lang_label_ru,
-                            self.lang == Lang::Ru,
-                            th,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::Ru, cx))),
+                        lang_button("lang-ru", Lang::Ru, "RU", self.lang == Lang::Ru, th)
+                            .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::Ru, cx))),
                     )
                     .child(
-                        lang_button(
-                            "lang-en",
-                            Lang::En,
-                            lang_label_en,
-                            self.lang == Lang::En,
-                            th,
-                        )
-                        .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::En, cx))),
+                        lang_button("lang-en", Lang::En, "EN", self.lang == Lang::En, th)
+                            .on_click(cx.listener(|this, _, _, cx| this.set_lang(Lang::En, cx))),
                     )
                     .child(toolbar_divider(th.border))
                     .child(

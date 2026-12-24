@@ -13,6 +13,7 @@ use gpui::{
 use open_ag_patcher::vscode::discovery::describe_gemini_binary_path;
 
 use crate::gui::app::AppView;
+use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::PathKind;
 use crate::gui::theme::Theme;
@@ -65,22 +66,22 @@ impl Render for AppView {
         let vscode = self.vscode.clone();
         let vscode_agy = self.vscode_agy.clone();
         let busy_note = if self.busy {
-            self.tr("Working... please wait", "Выполняется... подождите")
+            self.tr(Text::Working)
         } else {
-            self.tr("Ready", "Готово")
+            self.tr(Text::Ready)
         };
-        let set_path_label = self.tr("Set path", "Указать путь");
+        let set_path_label = self.tr(Text::SetPath);
         let vscode_agy_status = if vscode_agy.found {
             if vscode_agy.patched {
-                self.tr("Already patched", "Уже пропатчено")
+                self.tr(Text::AlreadyPatched)
             } else {
-                self.tr("Not patched", "Не пропатчено")
+                self.tr(Text::NotPatched)
             }
         } else {
-            self.tr("Not found", "Не найдено")
+            self.tr(Text::NotFound)
         };
         let vscode_agy_path = if !vscode_agy.found && vscode_agy.path_display == "Not found" {
-            self.tr("Not found", "Не найдено").to_string()
+            self.tr(Text::NotFound).to_string()
         } else {
             vscode_agy.path_display.clone()
         };
@@ -101,7 +102,7 @@ impl Render for AppView {
                             .text_xs()
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(th.muted))
-                            .child(self.tr("TARGETS", "ЦЕЛИ")),
+                            .child(self.tr(Text::Targets)),
                     )
                     .child(pill(
                         busy_note,
@@ -112,10 +113,7 @@ impl Render for AppView {
             .child(self.render_card(
                 cx,
                 "Antigravity IDE",
-                self.tr(
-                    "main.js · isGoogleInternal bypass",
-                    "main.js · обход isGoogleInternal",
-                ),
+                self.tr(Text::IdeSubtitle),
                 icons::CODE,
                 th.blue,
                 ide,
@@ -137,10 +135,7 @@ impl Render for AppView {
             .child(self.render_card(
                 cx,
                 "Antigravity CLI (agy)",
-                self.tr(
-                    "agy/agy.exe · eligibility check bypass",
-                    "agy/agy.exe · обход проверки eligibility",
-                ),
+                self.tr(Text::AgySubtitle),
                 icons::TERMINAL,
                 th.yellow,
                 agy,
@@ -206,10 +201,7 @@ impl Render for AppView {
                                             .text_sm()
                                             .font_weight(FontWeight::BOLD)
                                             .text_color(rgb(th.text))
-                                            .child(self.tr(
-                                                "VS Code downloaded binary (agy)",
-                                                "Загружаемый бинарник VS Code (agy)",
-                                            )),
+                                            .child(self.tr(Text::VscodeAgyTitle)),
                                     )
                                     .child(
                                         div()
@@ -223,7 +215,7 @@ impl Render for AppView {
                                     )
                                     .child(div().text_xs().text_color(rgb(th.muted)).child(format!(
                                         "{}: {} · {}",
-                                        self.tr("Expected", "Ожидается"),
+                                        self.tr(Text::Expected),
                                         describe_gemini_binary_path(),
                                         vscode_agy_status
                                     ))),

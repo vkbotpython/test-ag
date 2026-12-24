@@ -8,53 +8,24 @@ use open_ag_patcher::constants::{
 
 use crate::gui::app::AppView;
 use crate::gui::constants::CARD_NUMBER;
+use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::theme::Theme;
 use crate::gui::ui::widgets::{button, feature_card, pill, social_card};
 
 impl AppView {
     pub(crate) fn render_about(&self, th: Theme, cx: &mut Context<Self>) -> Div {
-        let tagline = self.tr(
-            "Open-source region lock bypass tool for Antigravity products:",
-            "Открытый инструмент для обхода региональных ограничений продуктов Antigravity:",
-        );
-        let products = self.tr(
-            "Antigravity IDE, Antigravity 2.0 (language_server), Antigravity CLI (agy) and the Google Antigravity VS Code extension.",
-            "Antigravity IDE, Antigravity 2.0 (language_server), Antigravity CLI (agy) и расширение Google Antigravity для VS Code.",
-        );
-        let features_title = self.tr("WHAT GETS PATCHED", "ЧТО ПАТЧИТСЯ");
-        let socials_title = self.tr("AUTHOR & COMMUNITIES", "АВТОР И СООБЩЕСТВА");
-        let author = self.tr("Author: AvenCores", "Автор: AvenCores");
+        let tagline = self.tr(Text::AboutTagline);
+        let products = self.tr(Text::AboutProducts);
+        let features_title = self.tr(Text::WhatGetsPatched);
+        let socials_title = self.tr(Text::AuthorCommunities);
+        let author = self.tr(Text::Author);
 
         let features = [
-            (
-                "Antigravity IDE",
-                self.tr(
-                    "main.js · isGoogleInternal bypass",
-                    "main.js · обход проверки isGoogleInternal",
-                ),
-            ),
-            (
-                "Antigravity 2.0",
-                self.tr(
-                    "language_server · binary patch",
-                    "language_server · патч бинарника",
-                ),
-            ),
-            (
-                "Antigravity CLI",
-                self.tr(
-                    "agy · eligibility check bypass",
-                    "agy · обход проверки eligibility",
-                ),
-            ),
-            (
-                "VS Code Extension",
-                self.tr(
-                    "extension.js + downloaded agy binary",
-                    "extension.js + загружаемый бинарник agy",
-                ),
-            ),
+            ("Antigravity IDE", self.tr(Text::IdeFeature)),
+            ("Antigravity 2.0", self.tr(Text::ManagerFeature)),
+            ("Antigravity CLI", self.tr(Text::AgyFeature)),
+            ("VS Code Extension", self.tr(Text::VscodeFeature)),
         ];
         let feature_col = |items: [(&'static str, &'static str); 2]| {
             div()
@@ -66,15 +37,12 @@ impl AppView {
                 .child(feature_card(th, items[1].0, items[1].1))
         };
 
-        let donate_title = self.tr("Support the author", "Поддержать автора");
-        let donate_sub = self.tr(
-            "SBER bank card · secure transfer",
-            "Карта Сбербанка · перевод по номеру",
-        );
+        let donate_title = self.tr(Text::SupportAuthor);
+        let donate_sub = self.tr(Text::DonateSub);
         let copy_label = if self.about_copied {
-            self.tr("Copied!", "Скопировано!")
+            self.tr(Text::Copied)
         } else {
-            self.tr("Copy card", "Скопировать")
+            self.tr(Text::CopyCard)
         };
         let copy_icon = if self.about_copied {
             icons::CHECK
@@ -82,12 +50,9 @@ impl AppView {
             icons::COPY
         };
 
-        let license_prefix = self.tr(
-            "GPL-3.0 License · Based on ",
-            "Лицензия GPL-3.0 · На основе ",
-        );
-        let license_mid = self.tr(" (MIT) and ", " (MIT) и ");
-        let license_suffix = self.tr(" (GPL-3.0)", " (GPL-3.0)");
+        let license_prefix = self.tr(Text::LicensePrefix);
+        let license_mid = self.tr(Text::LicenseMid);
+        let license_suffix = self.tr(Text::LicenseSuffix);
 
         div()
             .flex()
@@ -134,7 +99,7 @@ impl AppView {
                                             )
                                             .child(pill(format!("v{VERSION}"), th.blue, th.pill_bg))
                                             .child(pill(
-                                                self.tr("Open source", "Open source"),
+                                                self.tr(Text::OpenSource),
                                                 th.green,
                                                 th.green_soft,
                                             )),
@@ -252,7 +217,7 @@ impl AppView {
                                         social_card(
                                             "social-chat",
                                             icons::CHAT,
-                                            self.tr("Telegram Chat", "Telegram-чат"),
+                                            self.tr(Text::TelegramChat),
                                             "t.me/avencoreschat",
                                             0x229ed9,
                                             th,
@@ -456,13 +421,8 @@ impl AppView {
             )
             .child(
                 div().flex().justify_end().child(
-                    button(
-                        "about-close",
-                        self.tr("Close", "Закрыть"),
-                        th.green,
-                        th.on_accent,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                    button("about-close", self.tr(Text::Close), th.green, th.on_accent)
+                        .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                 ),
             )
     }

@@ -25,7 +25,7 @@ use open_ag_patcher::vscode::discovery::{
 use open_ag_patcher::vscode::patcher as vscode_patcher;
 
 use crate::gui::constants::CARD_NUMBER_DIGITS;
-use crate::gui::i18n::Lang;
+use crate::gui::i18n::{Lang, Text};
 use crate::gui::models::{LogEntry, Modal, PathKind, TargetCard};
 use crate::gui::settings::{load_settings, save_settings};
 use crate::gui::theme::{Theme, ThemeKind, lerp_theme};
@@ -147,8 +147,8 @@ pub struct AppView {
 }
 
 impl AppView {
-    pub(crate) fn tr(&self, en: &'static str, ru: &'static str) -> &'static str {
-        self.lang.tr(en, ru)
+    pub(crate) fn tr(&self, text: Text) -> &'static str {
+        self.lang.t(text)
     }
 
     pub(crate) fn theme(&self) -> Theme {
@@ -353,10 +353,7 @@ impl AppView {
 
     pub(crate) fn open_link(&mut self, url: &str, cx: &mut Context<Self>) {
         let _ = open::that(url);
-        let message = match self.lang {
-            Lang::En => format!("Opening: {url}"),
-            Lang::Ru => format!("Открытие: {url}"),
-        };
+        let message = self.lang.fmt(Text::Opening, url);
         self.push_log(LogLevel::Ok, &message, cx);
         cx.notify();
     }
@@ -364,11 +361,7 @@ impl AppView {
     pub(crate) fn copy_card_number(&mut self, cx: &mut Context<Self>) {
         cx.write_to_clipboard(ClipboardItem::new_string(CARD_NUMBER_DIGITS.to_string()));
         self.about_copied = true;
-        let message = match self.lang {
-            Lang::En => "Card number copied to clipboard".to_string(),
-            Lang::Ru => "Номер карты скопирован в буфер обмена".to_string(),
-        };
-        self.push_log(LogLevel::Ok, &message, cx);
+        self.push_log(LogLevel::Ok, self.lang.t(Text::CardCopied), cx);
         self.copy_generation = self.copy_generation.wrapping_add(1);
         let generation = self.copy_generation;
         cx.notify();
@@ -480,14 +473,7 @@ impl AppView {
         view.refresh_cards();
         #[cfg(unix)]
         if !open_ag_patcher::utils::admin::is_admin() {
-            view.push_log(
-                LogLevel::Warn,
-                view.tr(
-                    "Root access is not active. If writing fails, re-run the patcher with sudo.",
-                    "Права root не активны. Если запись не удаётся, запустите патчер через sudo.",
-                ),
-                cx,
-            );
+            view.push_log(LogLevel::Warn, view.tr(Text::SudoHint), cx);
         }
         view.start_update_check(cx, true);
         view.start_boot_animation(cx);
@@ -662,24 +648,9 @@ impl AppView {
     /// Пишет в лог рекомендацию включить VPN со ссылкой на бесплатные конфиги,
     /// когда фоновая (тихая) проверка обновлений завершилась сетевой ошибкой.
     fn log_update_network_error(&mut self, cx: &mut Context<Self>) {
-        let warn = self.tr(
-            "Could not check for updates (network error).",
-            "Не удалось проверить обновления (ошибка сети).",
-        );
-        self.push_log(LogLevel::Warn, warn, cx);
-        let hint = self.tr(
-            "Recommendation: turn on VPN to connect to SourceForge and check for updates.",
-            "Рекомендация: включите VPN, чтобы подключиться к SourceForge и проверить обновления.",
-        );
-        self.push_log(LogLevel::Hint, hint, cx);
-        let configs = match self.lang {
-            Lang::Ru => format!(
-                "Бесплатные VPN-конфигурации: {GOIDA_VPN_URL} (автообновляемые V2Ray/VLESS/Hysteria конфиги от AvenCores)"
-            ),
-            Lang::En => format!(
-                "Free VPN configs: {GOIDA_VPN_URL} (auto-updated V2Ray/VLESS/Hysteria configs by AvenCores)"
-            ),
-        };
+        self.push_log(LogLevel::Warn, self.tr(Text::UpdateNetError), cx);
+        self.push_log(LogLevel::Hint, self.tr(Text::VpnHint), cx);
+        let configs = self.lang.fmt(Text::VpnConfigs, GOIDA_VPN_URL);
         self.push_log(LogLevel::Hint, &configs, cx);
     }
 
@@ -697,19 +668,13 @@ impl AppView {
             return;
         }
         let Some(path) = self.main_js_path.clone() else {
-            let msg = self.tr(
-                "Antigravity IDE path is not set. Select a custom path first.",
-                "Путь Antigravity IDE не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::IdePathUnset);
             self.push_log(LogLevel::Warn, msg, cx);
             self.open_custom_path(PathKind::Ide, cx);
             return;
         };
         if !path.is_file() {
-            let msg = self.tr(
-                "Antigravity IDE main.js not found at saved path.",
-                "main.js Antigravity IDE не найден по сохранённому пути.",
-            );
+            let msg = self.tr(Text::IdeMainJsMissing);
             self.push_log(LogLevel::Error, msg, cx);
             self.open_custom_path(PathKind::Ide, cx);
             return;
@@ -719,10 +684,7 @@ impl AppView {
 
     pub(crate) fn on_restore_ide(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.main_js_path.clone() else {
-            let msg = self.tr(
-                "Antigravity IDE path is not set. Please select custom path first.",
-                "Путь Antigravity IDE не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::IdePathUnsetVerbose);
             self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
@@ -735,19 +697,13 @@ impl AppView {
             return;
         }
         let Some(path) = self.manager_path.clone() else {
-            let msg = self.tr(
-                "Antigravity 2.0 path is not set. Select a custom path first.",
-                "Путь Antigravity 2.0 не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::ManagerPathUnset);
             self.push_log(LogLevel::Warn, msg, cx);
             self.open_custom_path(PathKind::Manager, cx);
             return;
         };
         if !path.is_file() {
-            let msg = self.tr(
-                "Antigravity 2.0 language_server not found.",
-                "language_server Antigravity 2.0 не найден.",
-            );
+            let msg = self.tr(Text::ManagerNotFound);
             self.push_log(LogLevel::Error, msg, cx);
             self.open_custom_path(PathKind::Manager, cx);
             return;
@@ -757,10 +713,7 @@ impl AppView {
 
     pub(crate) fn on_restore_manager(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.manager_path.clone() else {
-            let msg = self.tr(
-                "Antigravity 2.0 path is not set. Please select custom path first.",
-                "Путь Antigravity 2.0 не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::ManagerPathUnsetVerbose);
             self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
@@ -773,19 +726,13 @@ impl AppView {
             return;
         }
         let Some(path) = self.agy_path.clone() else {
-            let msg = self.tr(
-                "Antigravity CLI path is not set. Select a custom path first.",
-                "Путь Antigravity CLI не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::AgyPathUnset);
             self.push_log(LogLevel::Warn, msg, cx);
             self.open_custom_path(PathKind::Agy, cx);
             return;
         };
         if !path.is_file() {
-            let msg = self.tr(
-                "Antigravity CLI binary not found.",
-                "Бинарник Antigravity CLI не найден.",
-            );
+            let msg = self.tr(Text::AgyBinaryMissing);
             self.push_log(LogLevel::Error, msg, cx);
             self.open_custom_path(PathKind::Agy, cx);
             return;
@@ -795,10 +742,7 @@ impl AppView {
 
     pub(crate) fn on_restore_agy(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.agy_path.clone() else {
-            let msg = self.tr(
-                "Antigravity CLI path is not set. Please select custom path first.",
-                "Путь Antigravity CLI не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::AgyPathUnsetVerbose);
             self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
@@ -821,10 +765,7 @@ impl AppView {
 
     pub(crate) fn on_restore_vscode(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.vscode_path.clone() else {
-            let msg = self.tr(
-                "Antigravity VS Code extension path is not set. Please select custom path first.",
-                "Путь расширения Antigravity для VS Code не задан. Сначала укажите путь вручную.",
-            );
+            let msg = self.tr(Text::VscodePathUnset);
             self.push_log(LogLevel::Error, msg, cx);
             cx.notify();
             return;
@@ -874,7 +815,7 @@ impl AppView {
         let kind = *kind;
         let raw = input.trim().to_string();
         if raw.is_empty() {
-            let msg = self.tr("Path is empty.", "Путь не указан.");
+            let msg = self.tr(Text::PathEmpty);
             if let Some(Modal::CustomPath { error, .. }) = self.modal.as_mut() {
                 *error = Some(msg.into());
             }
@@ -901,20 +842,10 @@ impl AppView {
                     PathKind::Ide => {
                         if path.is_file() {
                             self.main_js_path = Some(path.clone());
-                            let msg = match self.lang {
-                                Lang::En => {
-                                    format!("Antigravity IDE path updated: {}", path.display())
-                                }
-                                Lang::Ru => {
-                                    format!("Путь Antigravity IDE обновлён: {}", path.display())
-                                }
-                            };
+                            let msg = self.lang.fmt(Text::IdePathUpdated, path.display());
                             self.push_log(LogLevel::Ok, &msg, cx);
                         } else {
-                            let msg = self.tr(
-                                "Could not find main.js in this path.",
-                                "Не удалось найти main.js по этому пути.",
-                            );
+                            let msg = self.tr(Text::MainJsNotFound);
                             if let Some(Modal::CustomPath { error, .. }) = self.modal.as_mut() {
                                 *error = Some(msg.into());
                             }
@@ -924,47 +855,22 @@ impl AppView {
                     }
                     PathKind::Manager => {
                         self.manager_path = Some(path.clone());
-                        let msg = match self.lang {
-                            Lang::En => format!("Antigravity 2.0 path updated: {}", path.display()),
-                            Lang::Ru => {
-                                format!("Путь Antigravity 2.0 обновлён: {}", path.display())
-                            }
-                        };
+                        let msg = self.lang.fmt(Text::ManagerPathUpdated, path.display());
                         self.push_log(LogLevel::Ok, &msg, cx);
                     }
                     PathKind::Agy => {
                         self.agy_path = Some(path.clone());
-                        let msg = match self.lang {
-                            Lang::En => format!("Antigravity CLI path updated: {}", path.display()),
-                            Lang::Ru => {
-                                format!("Путь Antigravity CLI обновлён: {}", path.display())
-                            }
-                        };
+                        let msg = self.lang.fmt(Text::AgyPathUpdated, path.display());
                         self.push_log(LogLevel::Ok, &msg, cx);
                     }
                     PathKind::VscodeJs => {
                         self.vscode_path = Some(path.clone());
-                        let msg = match self.lang {
-                            Lang::En => {
-                                format!("VS Code extension path updated: {}", path.display())
-                            }
-                            Lang::Ru => {
-                                format!("Путь расширения VS Code обновлён: {}", path.display())
-                            }
-                        };
+                        let msg = self.lang.fmt(Text::VscodePathUpdated, path.display());
                         self.push_log(LogLevel::Ok, &msg, cx);
                     }
                     PathKind::VscodeAgy => {
                         self.vscode_agy_path = Some(path.clone());
-                        let msg = match self.lang {
-                            Lang::En => {
-                                format!("VS Code agy binary path updated: {}", path.display())
-                            }
-                            Lang::Ru => format!(
-                                "Путь к бинарнику agy для VS Code обновлён: {}",
-                                path.display()
-                            ),
-                        };
+                        let msg = self.lang.fmt(Text::VscodeAgyPathUpdated, path.display());
                         self.push_log(LogLevel::Ok, &msg, cx);
                     }
                 }
@@ -972,13 +878,7 @@ impl AppView {
                 self.refresh_cards();
             }
             _ => {
-                let msg = match self.lang {
-                    Lang::En => format!("Could not resolve a valid {} target.", kind.title()),
-                    Lang::Ru => format!(
-                        "Не удалось определить корректный путь для {}.",
-                        kind.title()
-                    ),
-                };
+                let msg = self.lang.fmt(Text::ResolveFailed, kind.title());
                 if let Some(Modal::CustomPath { error, .. }) = self.modal.as_mut() {
                     *error = Some(msg);
                 }
@@ -1077,10 +977,7 @@ impl AppView {
             Some(Modal::Captcha { answer, expected, .. })
                 if !answer.trim().is_empty() && answer.trim() != expected
         );
-        let captcha_error = self.tr(
-            "Incorrect answer. Try again with a new CAPTCHA.",
-            "Неверный ответ. Попробуйте с новой капчей.",
-        );
+        let captcha_error = self.tr(Text::CaptchaError);
         if let Some((Some(reply), ok)) = outcome {
             let _ = reply.send_blocking(ok);
             self.modal = None;

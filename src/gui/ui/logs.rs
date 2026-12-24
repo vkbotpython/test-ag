@@ -6,7 +6,7 @@ use regex::Regex;
 use open_ag_patcher::interaction::LogLevel;
 
 use crate::gui::app::{AppView, LOG_ANIM_SECS, ease_out_cubic};
-use crate::gui::i18n::Lang;
+use crate::gui::i18n::Text;
 use crate::gui::ui::widgets::button;
 
 /// Разбивает строку лога на сегменты: (фрагмент, является_ссылкой).
@@ -33,7 +33,7 @@ fn log_line_segments(line: &str) -> Vec<(String, bool)> {
 impl AppView {
     pub(crate) fn render_logs_panel(&self, cx: &mut Context<Self>) -> Div {
         let th = self.theme();
-        let clear_label = self.tr("Clear", "Очистить");
+        let clear_label = self.tr(Text::Clear);
         let reduce_motion = cx.reduce_motion();
         let logs_panel = div()
             .flex()
@@ -52,7 +52,7 @@ impl AppView {
                             .text_xs()
                             .font_weight(FontWeight::BOLD)
                             .text_color(rgb(th.muted))
-                            .child(self.tr("OUTPUT", "ВЫВОД")),
+                            .child(self.tr(Text::Output)),
                     )
                     .child(
                         button("clear-logs", clear_label, th.dark_btn, th.text).on_click(
@@ -232,25 +232,13 @@ impl AppView {
                 div()
                     .text_xs()
                     .text_color(rgb(th.muted))
-                    .child(self.tr(
-                        "Patches are reversible — use Restore any time. Backups: .bak / .agybak / .vscodebak",
-                        "Патчи обратимы — используйте «Восстановить» в любой момент. Резервные копии: .bak / .agybak / .vscodebak",
-                    )),
+                    .child(self.tr(Text::FooterNote)),
             )
             .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(th.muted))
-                    .child(match self.lang {
-                        Lang::En => format!(
-                            "Session: {}s",
-                            self.started_at.elapsed().as_secs()
-                        ),
-                        Lang::Ru => format!(
-                            "Сессия: {}с",
-                            self.started_at.elapsed().as_secs()
-                        ),
-                    }),
+                div().text_xs().text_color(rgb(th.muted)).child(
+                    self.lang
+                        .fmt(Text::Session, self.started_at.elapsed().as_secs()),
+                ),
             );
 
         footer

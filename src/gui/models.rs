@@ -4,7 +4,7 @@ use async_channel::Sender;
 
 use open_ag_patcher::interaction::LogLevel;
 
-use crate::gui::i18n::Lang;
+use crate::gui::i18n::{Lang, Text};
 use crate::gui::icons;
 
 #[derive(Clone)]
@@ -91,28 +91,14 @@ impl PathKind {
     }
 
     pub fn prompt(&self, lang: Lang) -> &'static str {
-        match (self, lang) {
-            (PathKind::Ide, Lang::En) => "Enter folder or main.js path for Antigravity IDE.",
-            (PathKind::Ide, Lang::Ru) => "Укажите папку или путь к main.js для Antigravity IDE.",
-            (PathKind::Manager, Lang::En) => "Enter app folder or language_server binary path.",
-            (PathKind::Manager, Lang::Ru) => {
-                "Укажите папку приложения или путь к бинарнику language_server."
-            }
-            (PathKind::Agy, Lang::En) => "Enter agy / agy.exe path or folder.",
-            (PathKind::Agy, Lang::Ru) => "Укажите путь к agy / agy.exe или папку.",
-            (PathKind::VscodeJs, Lang::En) => {
-                "Enter extension.js, extension folder, or extensions root."
-            }
-            (PathKind::VscodeJs, Lang::Ru) => {
-                "Укажите extension.js, папку расширения или корень extensions."
-            }
-            (PathKind::VscodeAgy, Lang::En) => {
-                "Enter agy/antigravity binary path from ~/.gemini/bin."
-            }
-            (PathKind::VscodeAgy, Lang::Ru) => {
-                "Укажите путь к бинарнику agy/antigravity из ~/.gemini/bin."
-            }
-        }
+        let text = match self {
+            PathKind::Ide => Text::PathPromptIde,
+            PathKind::Manager => Text::PathPromptManager,
+            PathKind::Agy => Text::PathPromptAgy,
+            PathKind::VscodeJs => Text::PathPromptVscodeJs,
+            PathKind::VscodeAgy => Text::PathPromptVscodeAgy,
+        };
+        text.tr(lang)
     }
 
     pub fn example(&self) -> String {
