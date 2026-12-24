@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Waa la baaraya...",
     check_updates: "Baar cusboonAYSooyinka",
     about: "Wax ku saabsan",
-    open_gitlab: "Fur GitLab",
     toggle_theme: "Beddel muuqaalka",
     tagline: "Boodhka gobolka Antigravity · Nadiif · Fure ma jiro · Telemetry ma jiro",
     session: "Fadhiga: {} ilbiriqsi",

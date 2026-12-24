@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Ń ṣàyẹ̀wò...",
     check_updates: "Ṣàyẹ̀wò àtúnṣe",
     about: "Nípa",
-    open_gitlab: "Ṣí GitLab",
     toggle_theme: "Yí àwòrán padà",
     tagline: "Ìwọ́ agbègbè fún Antigravity · Mímọ́ · Láìsí bọ́tìnì · Láìsí telemetry",
     session: "Ìjọ̀: {}ààyá",

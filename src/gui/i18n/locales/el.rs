@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Έλεγχος...",
     check_updates: "Έλεγχος ενημερώσεων",
     about: "Σχετικά",
-    open_gitlab: "Άνοιγμα GitLab",
     toggle_theme: "Εναλλαγή θέματος",
     tagline: "Παράκαμψη περιοχής για Antigravity · Καθαρό · Χωρίς κλειδιά · Χωρίς τηλεμετρία",
     session: "Συνεδρία: {}δ",

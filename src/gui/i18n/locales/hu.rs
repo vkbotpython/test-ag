@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Ellenőrzés...",
     check_updates: "Frissítések ellenőrzése",
     about: "A programról",
-    open_gitlab: "GitLab megnyitása",
     toggle_theme: "Téma váltása",
     tagline: "Régió-megkerülés az Antigravity számára · Tiszta · Kulcsok nélkül · Telemetria nélkül",
     session: "Munkamenet: {} mp",

@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Preverjam...",
     check_updates: "Preveri posodobitve",
     about: "O programu",
-    open_gitlab: "Odpri GitLab",
     toggle_theme: "Preklopi temo",
     tagline: "Zaobid regionalnih omejitev za Antigravity · Čisto · Brez ključev · Brez telemetrije",
     session: "Seja: {}s",

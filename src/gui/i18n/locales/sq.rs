@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Po kontrollohet...",
     check_updates: "Kontrollo përditësimet",
     about: "Rreth",
-    open_gitlab: "Hap GitLab",
     toggle_theme: "Ndrysho temën",
     tagline: "Kapërcim rajonal për Antigravity · I pastër · Pa çelësa · Pa telemetri",
     session: "Sesion: {}s",

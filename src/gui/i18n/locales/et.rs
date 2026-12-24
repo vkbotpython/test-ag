@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Kontrollin...",
     check_updates: "Kontrolli uuendusi",
     about: "Teave",
-    open_gitlab: "Ava GitLab",
     toggle_theme: "Vaheta teemat",
     tagline: "Piirkonna kõrvaldamine Antigravityle · Puhas · Ei võtmeid · Ei telemetriat",
     session: "Sessioon: {}s",

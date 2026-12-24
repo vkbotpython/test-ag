@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Na-enyocha...",
     check_updates: "Nyochaa mmelite",
     about: "Banyere",
-    open_gitlab: "Mepee GitLab",
     toggle_theme: "Gbanwee isiokwu",
     tagline: "Wepụ mgbochi mpaghara maka Antigravity · Ọcha · Enweghị igodo · Enweghị telemetry",
     session: "Oge: {} sekọnd",

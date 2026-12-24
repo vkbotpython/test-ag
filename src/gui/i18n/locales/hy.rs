@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Ստուգվում է...",
     check_updates: "Ստուգել թարմացումները",
     about: "Ծրագրի մասին",
-    open_gitlab: "Բացել GitLab",
     toggle_theme: "Փոխել թեման",
     tagline: "Ռեգիոնային շրջանցում Antigravity-ի համար · Մաքուր · Առանց բանալիների · Առանց տվյալների հավաքման",
     session: "Սեսիա. {} վ",

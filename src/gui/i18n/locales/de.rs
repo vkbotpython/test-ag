@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Wird geprüft...",
     check_updates: "Nach Updates suchen",
     about: "Info",
-    open_gitlab: "GitLab öffnen",
     toggle_theme: "Theme wechseln",
     tagline: "Regions-Bypass für Antigravity · Sauber · Ohne Schlüssel · Ohne Telemetrie",
     session: "Sitzung: {}s",

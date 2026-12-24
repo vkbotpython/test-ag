@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Notiek pārbaude...",
     check_updates: "Pārbaudīt atjauninājumus",
     about: "Par programmu",
-    open_gitlab: "Atvērt GitLab",
     toggle_theme: "Pārslēgt tēmu",
     tagline: "Reģiona apešana Antigravity · Tīrs · Bez atslēgu · Bez telemetrijas",
     session: "Sesija: {}s",

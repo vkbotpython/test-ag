@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Inakagua...",
     check_updates: "Kagua masasisho",
     about: "Kuhusu",
-    open_gitlab: "Fungua GitLab",
     toggle_theme: "Badilisha muonekano",
     tagline: "Kuvuka kizuizi cha eneo kwa Antigravity · Safi · Bila funguo · Bila telemetry",
     session: "Muda: {}s",

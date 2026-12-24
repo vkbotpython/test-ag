@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Санҷиш...",
     check_updates: "Санҷидани навсозиҳо",
     about: "Дар бораи барнома",
-    open_gitlab: "Кушодани GitLab",
     toggle_theme: "Иваз кардани мавзӯъ",
     tagline: "Гузариш аз маҳдудияти минтақа барои Antigravity · Тоза · Бе калидҳо · Бе телеметрия",
     session: "Сессия: {}с",

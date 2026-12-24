@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Denetleniyor...",
     check_updates: "Güncellemeleri denetle",
     about: "Hakkında",
-    open_gitlab: "GitLab'ı aç",
     toggle_theme: "Temayı değiştir",
     tagline: "Antigravity için bölge atlatma · Temiz · Anahtar yok · Telemetri yok",
     session: "Oturum: {}sn",

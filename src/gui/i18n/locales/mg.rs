@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Manamarina...",
     check_updates: "Hamara fanavaozana",
     about: "Momba",
-    open_gitlab: "Sokafy ny GitLab",
     toggle_theme: "Ovay ny loko",
     tagline: "Fandresena faritra ho an'ny Antigravity · Madio · Tsy misy antoka · Tsy misy telemetry",
     session: "Fitsangana: {} segondra",

@@ -61,7 +61,6 @@ impl AppView {
             self.tr(Text::CheckUpdates)
         };
         let about_label = self.tr(Text::About);
-        let repo_label = self.tr(Text::OpenGitLab);
         let theme_label = self.tr(Text::ToggleTheme);
         let lang_label = self.tr(Text::Language);
 
@@ -118,8 +117,8 @@ impl AppView {
             )
             .child(
                 // One segmented toolbar holding every header action: the
-                // primary update button and info links on the left, language
-                // and appearance controls on the right, split by a divider.
+                // primary update button, appearance controls and language
+                // selection, with the About button as the rightmost icon.
                 div()
                     .flex()
                     .items_center()
@@ -142,43 +141,6 @@ impl AppView {
                             })
                             .on_click(cx.listener(|this, _, _, cx| this.on_check_updates(cx))),
                     )
-                    .child(
-                        toolbar_icon_button("btn-repo", icons::GITLAB, th.text, th.hover_bg)
-                            .tooltip(move |_window, cx| {
-                                AnyView::from(cx.new(|_| HeaderTooltip {
-                                    text: SharedString::from(repo_label),
-                                    bg: tip_bg,
-                                    fg: tip_fg,
-                                    border: tip_border,
-                                }))
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.on_open_repo(cx))),
-                    )
-                    .child(
-                        toolbar_icon_button("btn-about", icons::INFO, th.text, th.hover_bg)
-                            .tooltip(move |_window, cx| {
-                                AnyView::from(cx.new(|_| HeaderTooltip {
-                                    text: SharedString::from(about_label),
-                                    bg: tip_bg,
-                                    fg: tip_fg,
-                                    border: tip_border,
-                                }))
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.open_about(cx))),
-                    )
-                    .child(toolbar_divider(th.border))
-                    .child(
-                        lang_trigger("lang-menu", self.lang.code(), self.lang_menu_open, th)
-                            .tooltip(move |_window, cx| {
-                                AnyView::from(cx.new(|_| HeaderTooltip {
-                                    text: SharedString::from(lang_label),
-                                    bg: tip_bg,
-                                    fg: tip_fg,
-                                    border: tip_border,
-                                }))
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| this.toggle_lang_menu(cx))),
-                    )
                     .child(toolbar_divider(th.border))
                     .child(
                         toolbar_icon_button(
@@ -200,6 +162,31 @@ impl AppView {
                             }))
                         })
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
+                    )
+                    .child(toolbar_divider(th.border))
+                    .child(
+                        lang_trigger("lang-menu", self.lang.code(), self.lang_menu_open, th)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(lang_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_lang_menu(cx))),
+                    )
+                    .child(
+                        toolbar_icon_button("btn-about", icons::INFO, th.text, th.hover_bg)
+                            .tooltip(move |_window, cx| {
+                                AnyView::from(cx.new(|_| HeaderTooltip {
+                                    text: SharedString::from(about_label),
+                                    bg: tip_bg,
+                                    fg: tip_fg,
+                                    border: tip_border,
+                                }))
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.open_about(cx))),
                     ),
             )
     }

@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Barlanýar...",
     check_updates: "Täzelenmeleri barla",
     about: "Programma barada",
-    open_gitlab: "GitLab-y aç",
     toggle_theme: "Temany üýtget",
     tagline: "Antigravity üçin sebit baryerini aýlanyp geçmek · Arassa · Açarsyz · Telemetriýasyz",
     session: "Sessiýa: {}s",

@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <img src="https://i.ibb.co/XxS73bFH/image.png" alt="Интерфейс Open AG Patcher" width="800">
+  <img src="https://i.ibb.co/wN1NLgbw/Open-AG-Patcher-Windows-x64-z-SWuen-O0j-Z.png" alt="Интерфейс Open AG Patcher">
 </p>
 
 Опенсорс патчер для Antigravity 2.0, Antigravity IDE, Antigravity CLI и расширения Google Antigravity для VS Code: снимает регионные ограничения без VPN и смены региона аккаунта Google. Опенсурс аналог утилиты [Antigravity IDE в России без VPN и смены региона аккаунта Google](https://github.com/confeden/Antigravity).

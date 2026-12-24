@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "በመፈተሽ ላይ...",
     check_updates: "ማሻሻያዎችን ፈትሽ",
     about: "ስለ",
-    open_gitlab: "GitLab ክፈት",
     toggle_theme: "ገጽታ ቀይር",
     tagline: "ለAntigravity የክልል ማለፊያ · ንጹህ · ያለ ቁልፍ · ያለ ቴሌሜትሪ",
     session: "ክፍለ ጊዜ: {}ሰከንድ",

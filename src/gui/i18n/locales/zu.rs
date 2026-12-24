@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Kuyahlola...",
     check_updates: "Hlola izibuyekezo",
     about: "Mayelana",
-    open_gitlab: "Vula i-GitLab",
     toggle_theme: "Shintsha isitayela",
     tagline: "Ukugaya izifunda ze-Antigravity · Hlanzekile · Aamakanusi · Akenamerthriki",
     session: "Iseshini: {} amasekhondi",

@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Qorataa jira...",
     check_updates: "Haaromsa qulquli",
     about: "Waa'ee",
-    open_gitlab: "GitLab bani",
     toggle_theme: "Bifa jijjiiri",
     tagline: "Caalaa naannoo Antigravity · Qulqulluu · Manaa malee · Telemetry malee",
     session: "Yeroo: {} sekondii",

@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "Ana dubawa...",
     check_updates: "Duba sabuntawa",
     about: "Game da",
-    open_gitlab: "Buɗe GitLab",
     toggle_theme: "Canja jiya",
     tagline: "Wucewar yanki don Antigravity · Tsabtaccen · Ba mabulli ba · Babu telemetry",
     session: "Zaman: {}dakika",

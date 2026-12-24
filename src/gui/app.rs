@@ -6,7 +6,7 @@ use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, ScrollHandle, Wind
 
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
-use open_ag_patcher::constants::{GOIDA_VPN_URL, REPOSITORY_URL, SOURCEFORGE_FILES_URL, VERSION};
+use open_ag_patcher::constants::{GOIDA_VPN_URL, SOURCEFORGE_FILES_URL, VERSION};
 use open_ag_patcher::ide::discovery::{
     check_ag_version, find_install_root, find_main_js, resolve_target_path,
 };
@@ -910,10 +910,6 @@ impl AppView {
         }
         self.start_update_check(cx, false);
         cx.notify();
-    }
-
-    pub(crate) fn on_open_repo(&mut self, cx: &mut Context<Self>) {
-        self.open_link(REPOSITORY_URL, cx);
     }
 
     /// Opens the SourceForge release folder for the current version (e.g. `files/V1.4.0/`).

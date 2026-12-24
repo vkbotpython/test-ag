@@ -29,7 +29,6 @@ pub static STRINGS: Strings = Strings {
     checking: "მოწმდება...",
     check_updates: "განახლებების შემოწმება",
     about: "პროგრამის შესახებ",
-    open_gitlab: "GitLab-ის გახსნა",
     toggle_theme: "თემის შეცვლა",
     tagline: "რეგიონული ბარიერის გვერდის ავლა Antigravity-სთვის · სუფთა · გასაღების გარეშე · ტელემეტრიის გარეშე",
     session: "სესია: {}წმ",
