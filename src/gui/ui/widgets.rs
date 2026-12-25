@@ -3,6 +3,41 @@ use gpui::{Div, FontWeight, SharedString, Stateful, div, prelude::*, px, rgb, sv
 use crate::gui::icons;
 use crate::gui::theme::Theme;
 
+pub(crate) fn input_content(
+    value: &str,
+    placeholder: &'static str,
+    focused: bool,
+    th: Theme,
+) -> Div {
+    let row = div().flex().items_center().min_w_0().gap(px(2.));
+    let caret = focused.then(|| {
+        div()
+            .flex_none()
+            .w(px(2.))
+            .h(px(16.))
+            .rounded_full()
+            .bg(rgb(th.blue))
+    });
+    if value.is_empty() {
+        row.children(caret).child(
+            div()
+                .truncate()
+                .text_color(rgb(th.muted))
+                .child(placeholder),
+        )
+    } else {
+        row.child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_ellipsis_start()
+                .text_color(rgb(th.text))
+                .child(value.to_owned()),
+        )
+        .children(caret)
+    }
+}
+
 pub(crate) fn pill(text: impl Into<SharedString>, fg: u32, bg: u32) -> Div {
     div()
         .px_2()

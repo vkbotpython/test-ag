@@ -264,8 +264,8 @@ impl Render for AppView {
         let logs_panel = self.render_logs_panel(cx);
         let footer = self.render_footer();
 
-        let lang_menu = self.render_lang_menu(cx);
-        let modal_element = self.render_modal(cx);
+        let lang_menu = self.render_lang_menu(self.lang_search_focus.is_focused(window), cx);
+        let modal_element = self.render_modal(self.input_focus.is_focused(window), cx);
         let modal_seq = self.modal_seq;
         let content_opacity = self.content_opacity();
         let content_shift = self.content_shift();

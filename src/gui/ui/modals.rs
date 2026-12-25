@@ -10,7 +10,7 @@ use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::{Modal, PathKind};
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::button;
+use crate::gui::ui::widgets::{button, input_content};
 
 fn modal_shadow(th: Theme) -> Vec<BoxShadow> {
     vec![
@@ -52,7 +52,7 @@ fn path_tab_id(kind: PathKind) -> &'static str {
 }
 
 impl AppView {
-    pub(crate) fn render_modal(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(crate) fn render_modal(&self, input_focused: bool, cx: &mut Context<Self>) -> Option<Div> {
         let modal = self.modal.as_ref()?;
         let th = self.theme();
         let card = match modal {
@@ -228,6 +228,7 @@ impl AppView {
                     "captcha-input",
                     answer,
                     self.tr(Text::YourAnswer),
+                    input_focused,
                     error.is_some(),
                     cx,
                 ))
@@ -425,6 +426,7 @@ impl AppView {
                         "path-input",
                         input,
                         placeholder,
+                        input_focused,
                         has_error,
                         cx,
                     ))
@@ -643,33 +645,13 @@ impl AppView {
         &self,
         id: &'static str,
         value: &str,
-        placeholder: &str,
+        placeholder: &'static str,
+        focused: bool,
         error: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let th = self.theme();
         let border_color = if error { th.red } else { th.border };
-        let content = if value.is_empty() {
-            div()
-                .flex()
-                .items_center()
-                .min_w_0()
-                .text_color(rgb(th.muted))
-                .child(placeholder.to_string())
-                .child(
-                    div()
-                        .ml(px(1.))
-                        .text_color(rgb(th.text))
-                        .child("▌"),
-                )
-        } else {
-            div()
-                .flex()
-                .items_center()
-                .min_w_0()
-                .text_color(rgb(th.text))
-                .child(format!("{value}▌"))
-        };
         div()
             .id(id)
             .track_focus(&self.input_focus)
@@ -678,6 +660,8 @@ impl AppView {
                 window.focus(&this.input_focus, cx);
                 cx.notify();
             }))
+            .flex()
+            .items_center()
             .w_full()
             .min_h(px(46.))
             .px_3()
@@ -689,6 +673,6 @@ impl AppView {
             .bg(rgb(th.input_bg))
             .text_sm()
             .cursor_text()
-            .child(content)
+            .child(input_content(value, placeholder, focused, th))
     }
 }

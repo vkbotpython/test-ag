@@ -7,6 +7,7 @@ use crate::gui::app::AppView;
 use crate::gui::i18n::{flags, Lang, Region, Text};
 use crate::gui::icons;
 use crate::gui::theme::Theme;
+use crate::gui::ui::widgets::input_content;
 
 /// Смещение панели выпадающего списка от правого/верхнего края окна:
 /// список раскрывается под кнопкой языка в тулбаре заголовка.
@@ -21,7 +22,11 @@ impl AppView {
     /// кликов (закрывает меню при клике мимо) плюс панель со списком языков,
     /// сгруппированным по регионам (СНГ / Европа / Африка). Рендерится поверх
     /// основного контента, но под модальными окнами.
-    pub(crate) fn render_lang_menu(&mut self, cx: &mut Context<Self>) -> Option<Stateful<gpui::Div>> {
+    pub(crate) fn render_lang_menu(
+        &mut self,
+        search_focused: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<gpui::Div>> {
         if !self.lang_menu_open {
             return None;
         }
@@ -30,27 +35,6 @@ impl AppView {
 
         // Поле поиска над списком: фильтрует языки по самоназванию,
         // английскому названию и коду. Фокус ставится при открытии меню.
-        let search_content = if self.lang_search.is_empty() {
-            div()
-                .flex()
-                .items_center()
-                .min_w_0()
-                .text_color(rgb(th.muted))
-                .child(self.tr(Text::SearchLang))
-                .child(
-                    div()
-                        .ml(px(1.))
-                        .text_color(rgb(th.text))
-                        .child("▌"),
-                )
-        } else {
-            div()
-                .flex()
-                .items_center()
-                .min_w_0()
-                .text_color(rgb(th.text))
-                .child(format!("{}▌", self.lang_search))
-        };
         let search = div()
             .id("lang-search")
             .track_focus(&self.lang_search_focus)
@@ -59,6 +43,8 @@ impl AppView {
                 window.focus(&this.lang_search_focus, cx);
                 cx.notify();
             }))
+            .flex()
+            .items_center()
             .w_full()
             .min_h(px(34.))
             .px_2()
@@ -69,7 +55,12 @@ impl AppView {
             .bg(rgb(th.input_bg))
             .text_sm()
             .cursor_text()
-            .child(search_content);
+            .child(input_content(
+                &self.lang_search,
+                self.tr(Text::SearchLang),
+                search_focused,
+                th,
+            ));
 
         let mut list = div()
             .id("lang-list")
