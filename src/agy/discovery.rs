@@ -71,6 +71,13 @@ fn posix_candidate_dirs() -> Vec<PathBuf> {
         PathBuf::from("/opt/antigravity/bin"),
         PathBuf::from("/opt/antigravity"),
     ];
+    // Termux/Android: стандартный каталог бинарей — $PREFIX/bin
+    // (например /data/data/com.termux/files/usr/bin).
+    if let Ok(prefix) = env::var("PREFIX") {
+        if !prefix.is_empty() {
+            out.push(PathBuf::from(&prefix).join("bin"));
+        }
+    }
     if !user_home.is_empty() {
         out.push(PathBuf::from(&user_home).join(".local/bin"));
         out.push(PathBuf::from(&user_home).join("bin"));

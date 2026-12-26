@@ -4,6 +4,8 @@ pub enum ThemeKind {
     Light,
 }
 
+// Палитра и смешивание цветов нужны только окну GPUI.
+#[cfg(feature = "gui")]
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub bg: u32,
@@ -34,6 +36,7 @@ pub struct Theme {
     pub shadow: u32,
 }
 
+#[cfg(feature = "gui")]
 const DARK_THEME: Theme = Theme {
     bg: 0x0b0f17,
     panel: 0x121826,
@@ -63,6 +66,7 @@ const DARK_THEME: Theme = Theme {
     shadow: 0x000000b3,
 };
 
+#[cfg(feature = "gui")]
 const LIGHT_THEME: Theme = Theme {
     bg: 0xf1f5fa,
     panel: 0xffffff,
@@ -92,6 +96,7 @@ const LIGHT_THEME: Theme = Theme {
     shadow: 0x0f172a33,
 };
 
+#[cfg(feature = "gui")]
 impl ThemeKind {
     pub fn theme(self) -> Theme {
         match self {
@@ -101,6 +106,7 @@ impl ThemeKind {
     }
 }
 
+#[cfg(feature = "gui")]
 impl ThemeKind {
     pub fn toggled(self) -> Self {
         match self {
@@ -112,6 +118,7 @@ impl ThemeKind {
 
 /// Smoothly blends two themes. Works for both RGB colors (0xRRGGBB) and
 /// RGBA colors (0xRRGGBBAA) because every channel is interpolated independently.
+#[cfg(feature = "gui")]
 pub fn lerp_theme(from: Theme, to: Theme, t: f32) -> Theme {
     let blend = |a: u32, b: u32| -> u32 {
         let channel = |shift: u32| -> u32 {

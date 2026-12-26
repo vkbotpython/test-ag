@@ -26,6 +26,9 @@ pub struct SavedPaths {
 }
 
 /// Настройки, загруженные при старте приложения.
+/// Поля `lang`/`theme`/`window` читает только GUI; в CLI-сборке они
+/// загружаются, но не используются (кроме тестов).
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 pub struct Settings {
     pub lang: Lang,
     pub theme: ThemeKind,
@@ -160,6 +163,7 @@ fn update_settings_at(path: Option<PathBuf>, f: impl FnOnce(&mut PersistedSettin
     }
 }
 
+#[cfg(feature = "gui")]
 pub fn save_settings(lang: Lang, theme: ThemeKind) {
     update_settings_at(settings_path(), |saved| {
         saved.lang = Some(lang.code().into());
@@ -177,6 +181,7 @@ pub fn save_paths(paths: &SavedPaths) {
     update_settings_at(settings_path(), |saved| saved.paths = Some(paths.clone()));
 }
 
+#[cfg(feature = "gui")]
 pub fn save_window(rect: WindowRect) {
     update_settings_at(settings_path(), |saved| saved.window = Some(rect));
 }

@@ -630,6 +630,7 @@ cargo test --test ide_compat -- --skip ide_release_compatibility
 3. Стандартные каталоги:
    - **Windows:** `%LOCALAPPDATA%`, `%PROGRAMFILES%`, `%PROGRAMFILES(X86)%`, `%ProgramData%`, `%APPDATA%` (+ подпапки `Programs`), scoop (`%USERPROFILE%\scoop\apps`, `%SCOOP%\apps`). Шаблоны: `agy/bin/agy.exe`, `agy/*/bin/agy.exe` (scoop version-dirs), `agy*/agy.exe`.
    - **Linux/macOS:** `/usr/local/bin`, `/usr/bin`, `/opt/antigravity/bin`, `/opt/antigravity`, `~/.local/bin`, `~/bin`.
+   - **Termux/Android:** `$PREFIX/bin` (например `/data/data/com.termux/files/usr/bin`) — добавляется, если переменная окружения `PREFIX` задана (она есть в Termux).
 
 Если найдено несколько копий (например, scoop с несколькими версиями), выбирается самая свежая по mtime.
 
@@ -712,15 +713,17 @@ xcode-select --install
 ## ⚙️ Требования
 
 - **Rust** stable (edition 2024; рекомендуется актуальный stable, GPUI требует свежий тулчейн)
-- **GUI**: [GPUI](https://github.com/zed-industries/gpui) 0.3 (`gpui` + `gpui_platform`)
-- **Системные зависимости для сборки/запуска GPUI**:
+- **GUI**: [GPUI](https://github.com/zed-industries/gpui) 0.3 (`gpui` + `gpui_platform`). GUI вынесен в необязательную фичу Cargo `gui` (включена по умолчанию). Для сборок без окна (Termux/Android, headless-серверы) фичу отключают: `--no-default-features` — остаётся только консольный интерфейс.
+- **Системные зависимости для сборки/запуска GPUI** (только при включённой фиче `gui`):
   - **Windows** — Visual Studio Build Tools (MSVC) + Windows SDK.
   - **Linux** — X11/Wayland/Vulkan dev-библиотеки: `libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`, `libxcb1-dev`, `libvulkan-dev`, `libfontconfig1-dev`, `libfreetype6-dev`, `pkg-config`, `clang`, `libclang-dev`.
   - **macOS** — Xcode Command Line Tools (`codesign`, `lipo`).
+- **Сборка без GUI (Termux/Android)** — нужен только Rust и C-тулчейн (`clang`); системные зависимости GPUI не требуются.
 - **ОС**:
   - **Windows** — полная поддержка автопоиска через реестр и UAC.
   - **Linux** — автопоиск в `/usr/share/antigravity-ide`, определение версии через `dpkg`/`rpm`/`package.json`, запуск через `sudo` при необходимости.
   - **macOS** — автопоиск в `/Applications/Antigravity IDE.app` и `~/Applications/Antigravity IDE.app`, определение версии через `package.json`, ad-hoc переподпись через `codesign`.
+  - **Termux/Android (aarch64)** — только CLI-режим (без GPUI-окна); автопоиск `agy` в `$PREFIX/bin`.
 - **Минимальная версия Antigravity 2.0**: `2.5.0`
 - **Минимальная версия Antigravity IDE**: `2.1.1`
 - **Поддерживаемые версии**: `2.3.0` и выше для Antigravity 2.0, `2.1.1` и выше для IDE
@@ -758,6 +761,39 @@ xcode-select --install
      lipo -create target/aarch64-apple-darwin/release/open-ag-patcher target/x86_64-apple-darwin/release/open-ag-patcher -output Open_AG_Patcher_macOS
      lipo Open_AG_Patcher_macOS -verify_arch x86_64 arm64
      ```
+   * **Termux / Android (arm64):** CLI-only сборка без GPUI — см. подсекцию ниже.
+
+### Termux / Android (CLI-only)
+
+GPUI не собирается под Android, поэтому для Termux используется сборка без фичи `gui` (только консольный интерфейс). Логика патча (`ineligible` → `inexigible`) при этом не зависит от архитектуры и работает на `aarch64` наравне с десктопом.
+
+**Вариант A — нативная сборка прямо на устройстве (Termux):**
+
+```bash
+pkg install rust clang
+# из корня репозитория:
+cargo build --release --no-default-features
+# или через скрипт (сам подставит --no-default-features и соберёт нативно):
+./build.sh --termux
+```
+
+Готовый бинарник: `target/release/open-ag-patcher` (или `dist/Open_AG_Patcher_Termux_arm64` после `./build.sh --termux`).
+
+**Вариант B — кросс-сборка с Linux-машины через Android NDK:**
+
+```bash
+rustup target add aarch64-linux-android
+# распакуйте Android NDK и добавьте его toolchains/llvm/prebuilt/linux-x86_64/bin в PATH, затем:
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang
+export CC_aarch64_linux_android=aarch64-linux-android24-clang
+export AR_aarch64_linux_android=llvm-ar
+cargo build --release --no-default-features --target aarch64-linux-android
+# или: ./build.sh --termux   (сам выставит target, если host не aarch64-linux-android)
+```
+
+Артефакт: `target/aarch64-linux-android/release/open-ag-patcher` (скрипт копирует его в `dist/Open_AG_Patcher_Termux_arm64`).
+
+> В CLI-only сборке команда `gui` (и запуск без аргументов, где GUI — значение по умолчанию) не открывает окно, а сразу запускает консольное меню с соответствующим подсказкой сообщением.
 
 ### Локальная сборка скриптами
 
@@ -783,14 +819,15 @@ chmod +x build.sh
 ./build.sh debug
 ./build.sh --target aarch64-unknown-linux-gnu
 ./build.sh --universal   # macOS universal2 (arm64 + x86_64)
+./build.sh --termux      # Termux/Android arm64, CLI-only (без GPUI)
 ```
 
-Скрипты проверяют наличие `cargo`, собирают выбранный профиль и копируют результат в `dist/` с именем вида `Open_AG_Patcher_Windows_x64.exe`, `Open_AG_Patcher_Linux_x64` или `Open_AG_Patcher_macOS_arm64`. Дополнительные аргументы передаются в `cargo build`.
+Скрипты проверяют наличие `cargo`, собирают выбранный профиль и копируют результат в `dist/` с именем вида `Open_AG_Patcher_Windows_x64.exe`, `Open_AG_Patcher_Linux_x64`, `Open_AG_Patcher_macOS_arm64` или `Open_AG_Patcher_Termux_arm64`. Дополнительные аргументы передаются в `cargo build`. Флаг `--termux` добавляет `--no-default-features` (сборка без GPUI) и, если хост не `aarch64-linux-android`, выставляет `--target aarch64-linux-android`.
 
 ## Структура проекта
 
-- `Cargo.toml` / `Cargo.lock` — манифест Rust-проекта, зависимости (GPUI, rustls/ureq, regex, serde и др.), профили сборки и `[[test]]` для четырёх compat-тестов.
-- `.github/workflows/build-rust.yml` / `.gitlab-ci.yml` — CI-сборки для Windows (x64/ARM64), Linux (x64/ARM64) и macOS.
+- `Cargo.toml` / `Cargo.lock` — манифест Rust-проекта, зависимости (GPUI, rustls/ureq, regex, serde и др.), фичи (`gui` — по умолчанию, включает GPUI; отключение даёт CLI-only сборку), профили сборки и `[[test]]` для четырёх compat-тестов.
+- `.github/workflows/build-rust.yml` / `.gitlab-ci.yml` — CI-сборки для Windows (x64/ARM64), Linux (x64/ARM64), macOS и Termux/Android (arm64, CLI-only без GPUI).
 - `.gitignore` / `.gitattributes` — игнорирование артефактов сборки, бэкапов и локальных файлов; нормализация переводов строк в скриптах.
 - `build.rs` — встраивание иконки (`assets/icon.ico`, resource ID 1 — её же использует GPUI для окна) и version-info в Windows exe через `winresource`.
 - `build.bat` / `build.ps1` / `build.sh` — скрипты локальной сборки (Windows cmd, PowerShell, Linux/macOS/Git Bash) с выкладкой артефакта в `dist/`.

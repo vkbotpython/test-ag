@@ -47,10 +47,12 @@ impl ParsedArgs {
         self.command == "gui"
     }
 
+    #[cfg(feature = "gui")]
     pub fn gui_lang(&self) -> Option<Lang> {
         self.lang_override
     }
 
+    #[cfg(feature = "gui")]
     pub fn gui_initial_arg(&self) -> Option<String> {
         self.initial_arg.clone().or_else(|| {
             self.paths

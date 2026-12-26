@@ -5,17 +5,28 @@ mod cli;
 mod cli_ui;
 mod gui;
 
+// GPUI-окно собирается только с фичей `gui` (включена по умолчанию).
+// В CLI-only сборке (Termux/Android, `--no-default-features`) GUI отсутствует,
+// и запуск сразу открывает консольное меню.
+#[cfg(feature = "gui")]
 use std::panic::{self, AssertUnwindSafe};
 
+#[cfg(feature = "gui")]
 use gpui::{App, Bounds, WindowBounds, WindowOptions, point, prelude::*, px, size};
+#[cfg(feature = "gui")]
 use gpui_platform::application;
 
+#[cfg(feature = "gui")]
 use open_ag_patcher::constants::VERSION;
 
+#[cfg(feature = "gui")]
 use crate::gui::app::AppView;
+#[cfg(feature = "gui")]
 use crate::gui::i18n::Lang;
+#[cfg(feature = "gui")]
 use crate::gui::settings::load_settings;
 
+#[cfg(feature = "gui")]
 fn gui_unavailable_reason() -> Option<String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
@@ -32,6 +43,7 @@ fn gui_unavailable_reason() -> Option<String> {
     None
 }
 
+#[cfg(feature = "gui")]
 fn launch_gui(initial_arg: Option<String>, lang_override: Option<Lang>) -> Result<(), String> {
     if let Some(reason) = gui_unavailable_reason() {
         return Err(reason);
@@ -76,40 +88,65 @@ fn launch_gui(initial_arg: Option<String>, lang_override: Option<Lang>) -> Resul
     Ok(())
 }
 
+/// Пробует открыть GUI; `Some(code)` — приложение уже отработало (окно или
+/// консольный фолбэк), `None` — нужно идти в обычный CLI-разбор команд.
+#[cfg(feature = "gui")]
+fn try_launch_gui(parsed: &cli::ParsedArgs) -> Option<std::process::ExitCode> {
+    if !parsed.is_gui() || parsed.error.is_some() {
+        return None;
+    }
+
+    // На Windows автоматически запрашиваем повышение прав (UAC) только для GUI.
+    #[cfg(windows)]
+    {
+        use std::process::ExitCode;
+        if std::env::var("SKIP_ELEVATION").ok().as_deref() != Some("1")
+            && !open_ag_patcher::utils::admin::is_admin()
+        {
+            if open_ag_patcher::utils::admin::run_as_admin() {
+                return Some(ExitCode::SUCCESS);
+            }
+            eprintln!("[!] Could not elevate privileges. The patcher may fail to modify files.");
+        }
+    }
+
+    match launch_gui(parsed.gui_initial_arg(), parsed.gui_lang()) {
+        Ok(()) => Some(std::process::ExitCode::SUCCESS),
+        Err(err) => {
+            cli_ui::setup_console();
+            eprintln!(
+                "{}: {err}",
+                if parsed.lang == Lang::Ru {
+                    "GUI недоступен, переход в консольное меню"
+                } else {
+                    "GUI unavailable, falling back to CLI menu"
+                }
+            );
+            Some(cli::run_menu(parsed))
+        }
+    }
+}
+
 fn main() -> std::process::ExitCode {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let parsed = cli::parse_args(&raw_args);
 
-    if parsed.is_gui() && parsed.error.is_none() {
-        // На Windows автоматически запрашиваем повышение прав (UAC) только для GUI.
-        #[cfg(windows)]
-        {
-            use std::process::ExitCode;
-            if std::env::var("SKIP_ELEVATION").ok().as_deref() != Some("1")
-                && !open_ag_patcher::utils::admin::is_admin()
-            {
-                if open_ag_patcher::utils::admin::run_as_admin() {
-                    return ExitCode::SUCCESS;
-                }
-                eprintln!("[!] Could not elevate privileges. The patcher may fail to modify files.");
-            }
-        }
+    #[cfg(feature = "gui")]
+    if let Some(code) = try_launch_gui(&parsed) {
+        return code;
+    }
 
-        match launch_gui(parsed.gui_initial_arg(), parsed.gui_lang()) {
-            Ok(()) => return std::process::ExitCode::SUCCESS,
-            Err(err) => {
-                cli_ui::setup_console();
-                eprintln!(
-                    "{}: {err}",
-                    if parsed.lang == Lang::Ru {
-                        "GUI недоступен, переход в консольное меню"
-                    } else {
-                        "GUI unavailable, falling back to CLI menu"
-                    }
-                );
-                return cli::run_menu(&parsed);
-            }
-        }
+    // В CLI-only сборке (Termux/Android) GUI нет — сразу консольное меню.
+    #[cfg(not(feature = "gui"))]
+    if parsed.is_gui() && parsed.error.is_none() {
+        eprintln!(
+            "{}",
+            cli_ui::t(
+                parsed.lang,
+                "GUI недоступен в этой сборке (CLI-only), открываю консольное меню",
+                "GUI is not available in this build (CLI-only), opening the console menu"
+            )
+        );
     }
 
     cli::run_parsed(&parsed)

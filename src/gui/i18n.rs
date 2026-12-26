@@ -4,12 +4,16 @@ use std::fmt::Display;
 use open_ag_patcher::interaction::LogLevel;
 use open_ag_patcher::log_text::{LogKey, decorate_line, format_template};
 
+// Флаги стран рисуются только GUI-меню выбора языка (GPUI).
+#[cfg(feature = "gui")]
 pub mod flags;
 mod locales;
 mod logs;
 mod report;
 
 /// Регион, к которому относится язык в выпадающем списке выбора языка.
+/// Используется только GUI-меню языков, поэтому доступен под фичей `gui`.
+#[cfg(feature = "gui")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Region {
     Cis,
@@ -316,6 +320,7 @@ impl Lang {
     }
 
     /// самоназвание языка (эндоним) — для отображения в выпадающем списке.
+    #[cfg(any(feature = "gui", test))]
     pub fn native_name(self) -> &'static str {
         match self {
             Lang::Ru => "Русский",
@@ -371,6 +376,7 @@ impl Lang {
     }
 
     /// Название языка на английском — дополнительная подпись в списке.
+    #[cfg(any(feature = "gui", test))]
     pub fn english_name(self) -> &'static str {
         match self {
             Lang::Ru => "Russian",
@@ -425,6 +431,7 @@ impl Lang {
         }
     }
 
+    #[cfg(feature = "gui")]
     pub fn region(self) -> Region {
         match self {
             Lang::Ru | Lang::Uk | Lang::Be | Lang::Kk | Lang::Ky | Lang::Tg | Lang::Tk
@@ -630,6 +637,9 @@ pub struct Strings {
 
 /// Все переводы интерфейса в одном месте. Варианты с плейсхолдером `{}`
 /// форматируются через [`Lang::fmt`].
+/// В CLI-only сборке часть подписей нужна только окну GPUI — они помечены
+/// как допустимо неиспользуемые, чтобы не шуметь предупреждениями.
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Text {
     // Общие подписи и статусы
@@ -1016,6 +1026,7 @@ mod tests {
         assert_eq!(Lang::from_code(Some("unknown")), Lang::En);
     }
 
+    #[cfg(feature = "gui")]
     #[test]
     fn regions_split_is_expected() {
         let count = |region: Region| {

@@ -84,3 +84,30 @@ build-macos:
     name: rust-macos-universal2
     paths:
       - Open_AG_Patcher_macOS
+
+# Termux / Android (aarch64): CLI-only сборка без GPUI (фича `gui` выключена).
+# Кросс-сборка через Android NDK clang; на самом Termux собирается нативно.
+build-termux-arm64:
+  stage: build
+  tags:
+    - saas-linux-small-amd64
+  image: rust:bookworm
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends wget unzip
+    - wget -q https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
+    - unzip -q android-ndk-r26b-linux.zip -d /opt
+    - export NDK_BIN=/opt/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin
+    - export PATH="$NDK_BIN:$PATH"
+    - rustup target add aarch64-linux-android
+  script:
+    - export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang
+    - export CC_aarch64_linux_android=aarch64-linux-android24-clang
+    - export AR_aarch64_linux_android=llvm-ar
+    - cargo build --release --no-default-features --target aarch64-linux-android
+    - cp target/aarch64-linux-android/release/open-ag-patcher Open_AG_Patcher_Termux_arm64
+    - test -s Open_AG_Patcher_Termux_arm64
+  artifacts:
+    name: rust-termux-arm64
+    paths:
+      - Open_AG_Patcher_Termux_arm64

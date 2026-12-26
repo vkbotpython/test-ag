@@ -6,19 +6,21 @@ cd "$ROOT"
 
 usage() {
     cat <<'EOF'
-Usage: ./build.sh [release|debug] [--target TRIPLE] [--universal] [cargo args...]
+Usage: ./build.sh [release|debug] [--target TRIPLE] [--universal] [--termux] [cargo args...]
 
 Examples:
   ./build.sh
   ./build.sh debug
   ./build.sh --target aarch64-unknown-linux-gnu
   ./build.sh --universal          # macOS universal2 (arm64 + x86_64)
+  ./build.sh --termux             # Termux/Android arm64, CLI-only (без GPUI)
 EOF
 }
 
 PROFILE="release"
 TARGET="${TARGET:-${CARGO_BUILD_TARGET:-}}"
 UNIVERSAL=0
+TERMUX=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -44,6 +46,10 @@ while [ $# -gt 0 ]; do
             ;;
         universal|--universal)
             UNIVERSAL=1
+            shift
+            ;;
+        termux|--termux)
+            TERMUX=1
             shift
             ;;
         -h|--help)
@@ -94,6 +100,24 @@ if [ "$UNIVERSAL" -eq 1 ]; then
     if [ -n "$TARGET" ]; then
         echo "[ERROR] --universal cannot be combined with --target" >&2
         exit 2
+    fi
+fi
+
+if [ "$TERMUX" -eq 1 ]; then
+    if [ "$UNIVERSAL" -eq 1 ]; then
+        echo "[ERROR] --termux cannot be combined with --universal" >&2
+        exit 2
+    fi
+    # CLI-only сборка: GPUI не собирается под Android, отключаем фичу `gui`.
+    set -- "$@" --no-default-features
+    # На самом Termux (host = aarch64-linux-android) собираем нативно,
+    # иначе кросс-собираем под Android (нужен установленный NDK с clang).
+    if [ -z "$TARGET" ]; then
+        host_triple=$(rustc -Vv 2>/dev/null | sed -n 's/^host: //p')
+        case "$host_triple" in
+            aarch64-linux-android) ;;
+            *) TARGET="aarch64-linux-android" ;;
+        esac
     fi
 fi
 
@@ -152,12 +176,16 @@ else
         exit 1
     fi
     ARCH_NAME=$(arch_from_target "$TARGET")
-    case "$OS_NAME" in
-        Darwin) OUTPUT="dist/Open_AG_Patcher_macOS_$ARCH_NAME" ;;
-        Linux) OUTPUT="dist/Open_AG_Patcher_Linux_$ARCH_NAME" ;;
-        MINGW*|MSYS*|CYGWIN*) OUTPUT="dist/Open_AG_Patcher_Windows_$ARCH_NAME.exe" ;;
-        *) OUTPUT="dist/Open_AG_Patcher_${OS_NAME}_$ARCH_NAME" ;;
-    esac
+    if [ "$TERMUX" -eq 1 ]; then
+        OUTPUT="dist/Open_AG_Patcher_Termux_$ARCH_NAME"
+    else
+        case "$OS_NAME" in
+            Darwin) OUTPUT="dist/Open_AG_Patcher_macOS_$ARCH_NAME" ;;
+            Linux) OUTPUT="dist/Open_AG_Patcher_Linux_$ARCH_NAME" ;;
+            MINGW*|MSYS*|CYGWIN*) OUTPUT="dist/Open_AG_Patcher_Windows_$ARCH_NAME.exe" ;;
+            *) OUTPUT="dist/Open_AG_Patcher_${OS_NAME}_$ARCH_NAME" ;;
+        esac
+    fi
     cp "$ARTIFACT" "$OUTPUT"
     chmod +x "$OUTPUT"
 fi

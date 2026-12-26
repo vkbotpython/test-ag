@@ -105,3 +105,33 @@ jobs:
           name: rust-macos-universal2
           path: Open_AG_Patcher_macOS
           if-no-files-found: error
+
+  # Termux / Android (aarch64): CLI-only сборка без GPUI (фича `gui` выключена).
+  # Кросс-сборка через Android NDK clang; на самом Termux собирается нативно.
+  build-termux-arm64:
+    name: Build Termux/Android (arm64, CLI-only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Android NDK
+        run: |
+          wget -q https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
+          unzip -q android-ndk-r26b-linux.zip -d "$HOME"
+          echo "$HOME/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Build (CLI-only, no GPUI)
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: aarch64-linux-android24-clang
+          CC_aarch64_linux_android: aarch64-linux-android24-clang
+          AR_aarch64_linux_android: llvm-ar
+        run: cargo build --release --no-default-features --target aarch64-linux-android
+      - name: Stage artifact
+        run: cp target/aarch64-linux-android/release/open-ag-patcher Open_AG_Patcher_Termux_arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-termux-arm64
+          path: Open_AG_Patcher_Termux_arm64
+          if-no-files-found: error
