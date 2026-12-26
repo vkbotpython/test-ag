@@ -72,7 +72,10 @@ fn posix_candidate_dirs() -> Vec<PathBuf> {
         PathBuf::from("/opt/antigravity"),
     ];
     // Termux/Android: стандартный каталог бинарей — $PREFIX/bin
-    // (например /data/data/com.termux/files/usr/bin).
+    // (например /data/data/com.termux/files/usr/bin). Проверка ограничена
+    // Android: на других Unix-системах PREFIX иногда выставляется сборочными
+    // окружениями и может добавить лишний путь поиска.
+    #[cfg(target_os = "android")]
     if let Ok(prefix) = env::var("PREFIX") {
         if !prefix.is_empty() {
             out.push(PathBuf::from(&prefix).join("bin"));

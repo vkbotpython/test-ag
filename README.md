@@ -630,7 +630,7 @@ cargo test --test ide_compat -- --skip ide_release_compatibility
 3. Стандартные каталоги:
    - **Windows:** `%LOCALAPPDATA%`, `%PROGRAMFILES%`, `%PROGRAMFILES(X86)%`, `%ProgramData%`, `%APPDATA%` (+ подпапки `Programs`), scoop (`%USERPROFILE%\scoop\apps`, `%SCOOP%\apps`). Шаблоны: `agy/bin/agy.exe`, `agy/*/bin/agy.exe` (scoop version-dirs), `agy*/agy.exe`.
    - **Linux/macOS:** `/usr/local/bin`, `/usr/bin`, `/opt/antigravity/bin`, `/opt/antigravity`, `~/.local/bin`, `~/bin`.
-   - **Termux/Android:** `$PREFIX/bin` (например `/data/data/com.termux/files/usr/bin`) — добавляется, если переменная окружения `PREFIX` задана (она есть в Termux).
+   - **Termux/Android:** `$PREFIX/bin` (например `/data/data/com.termux/files/usr/bin`) — добавляется только на Android (Termux), если переменная окружения `PREFIX` задана. На других Unix-системах `PREFIX` игнорируется (её иногда выставляют сборочные окружения).
 
 Если найдено несколько копий (например, scoop с несколькими версиями), выбирается самая свежая по mtime.
 
@@ -783,7 +783,12 @@ cargo build --release --no-default-features
 
 ```bash
 rustup target add aarch64-linux-android
-# распакуйте Android NDK и добавьте его toolchains/llvm/prebuilt/linux-x86_64/bin в PATH, затем:
+# распакуйте Android NDK (например в $HOME/android-ndk-*) и укажите его:
+export ANDROID_NDK_HOME="$HOME/android-ndk-r26b"   # или просто распакуйте в $HOME
+# ./build.sh --termux сам найдёт NDK (ANDROID_NDK_HOME или $HOME/android-ndk-*)
+# и выставит CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER, CC_..., AR_... —
+# вручную экспортировать их не нужно. Если NDK не найден, скрипт остановится
+# с подсказкой. Либо экспортируйте переменные вручную и соберите напрямую:
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang
 export CC_aarch64_linux_android=aarch64-linux-android24-clang
 export AR_aarch64_linux_android=llvm-ar
@@ -822,7 +827,7 @@ chmod +x build.sh
 ./build.sh --termux      # Termux/Android arm64, CLI-only (без GPUI)
 ```
 
-Скрипты проверяют наличие `cargo`, собирают выбранный профиль и копируют результат в `dist/` с именем вида `Open_AG_Patcher_Windows_x64.exe`, `Open_AG_Patcher_Linux_x64`, `Open_AG_Patcher_macOS_arm64` или `Open_AG_Patcher_Termux_arm64`. Дополнительные аргументы передаются в `cargo build`. Флаг `--termux` добавляет `--no-default-features` (сборка без GPUI) и, если хост не `aarch64-linux-android`, выставляет `--target aarch64-linux-android`.
+Скрипты проверяют наличие `cargo`, собирают выбранный профиль и копируют результат в `dist/` с именем вида `Open_AG_Patcher_Windows_x64.exe`, `Open_AG_Patcher_Linux_x64`, `Open_AG_Patcher_macOS_arm64` или `Open_AG_Patcher_Termux_arm64`. Дополнительные аргументы передаются в `cargo build`. Флаг `--termux` добавляет `--no-default-features` (сборка без GPUI) и, если хост не `aarch64-linux-android`, выставляет `--target aarch64-linux-android`; при кросс-сборке `build.sh` сам подставляет NDK-переменные линкера (`CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER`, `CC_...`, `AR_...`), находя NDK через `ANDROID_NDK_HOME` или `$HOME/android-ndk-*`, либо завершается с понятной подсказкой, если NDK не найден.
 
 ## Структура проекта
 

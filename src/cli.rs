@@ -2100,3 +2100,108 @@ pub fn run_menu(parsed: &ParsedArgs) -> ExitCode {
     }
     ExitCode::SUCCESS
 }
+
+// ─── Тесты разбора аргументов (CLI-роутинг без GUI-окна) ──────────────────────
+//
+// Покрывают маршрутизацию команд, в том числе `gui`-команду, которую в
+// CLI-only сборке (или headless-сессии) обрабатывает консольный фолбэк.
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn no_args_defaults_to_gui() {
+        let parsed = parse_args(&args(&[]));
+        assert!(parsed.error.is_none());
+        assert_eq!(parsed.command, "gui");
+        assert!(parsed.is_gui());
+    }
+
+    #[test]
+    fn gui_flag_routes_to_gui_command() {
+        let parsed = parse_args(&args(&["--gui"]));
+        assert!(parsed.error.is_none());
+        assert!(parsed.is_gui());
+    }
+
+    #[test]
+    fn cli_flag_routes_to_menu_command() {
+        let parsed = parse_args(&args(&["--cli"]));
+        assert!(parsed.error.is_none());
+        assert!(!parsed.is_gui());
+        assert_eq!(parsed.command, "menu");
+    }
+
+    #[test]
+    fn positional_path_keeps_gui_with_initial_arg() {
+        // Исторический вызов `open-ag-patcher <path>` — GUI с путём в аргументе.
+        let parsed = parse_args(&args(&["/tmp/some/path"]));
+        assert!(parsed.error.is_none());
+        assert!(parsed.is_gui());
+        assert_eq!(parsed.initial_arg.as_deref(), Some("/tmp/some/path"));
+    }
+
+    #[test]
+    fn gui_command_joins_initial_parts() {
+        let parsed = parse_args(&args(&["gui", "/tmp/a", "/tmp/b"]));
+        assert!(parsed.error.is_none());
+        assert!(parsed.is_gui());
+        assert_eq!(parsed.initial_arg.as_deref(), Some("/tmp/a /tmp/b"));
+    }
+
+    #[test]
+    fn unknown_option_sets_error() {
+        let parsed = parse_args(&args(&["--nope"]));
+        assert!(parsed.error.is_some());
+    }
+
+    #[test]
+    fn unknown_command_sets_error_and_falls_back_to_gui() {
+        let parsed = parse_args(&args(&["frobnicate"]));
+        assert!(parsed.error.is_some());
+        // При ошибке команда по умолчанию — gui; разбор дальше не доходит,
+        // GUI не запускается, а run_parsed печатает ошибку и usage.
+        assert!(parsed.is_gui());
+    }
+
+    #[test]
+    fn conflicting_commands_set_error() {
+        let parsed = parse_args(&args(&["--cli", "--gui"]));
+        assert!(parsed.error.is_some());
+    }
+
+    #[test]
+    fn lang_override_applies() {
+        let parsed = parse_args(&args(&["--lang", "ru"]));
+        assert!(parsed.error.is_none());
+        assert_eq!(parsed.lang, Lang::Ru);
+
+        let parsed = parse_args(&args(&["--lang=en"]));
+        assert!(parsed.error.is_none());
+        assert_eq!(parsed.lang, Lang::En);
+    }
+
+    #[test]
+    fn add_path_requires_path() {
+        let parsed = parse_args(&args(&["add-path"]));
+        assert!(parsed.error.is_some());
+
+        let parsed = parse_args(&args(&["add-path", "/tmp/target"]));
+        assert!(parsed.error.is_none());
+        assert_eq!(parsed.command, "add-path");
+        assert_eq!(parsed.add_path.as_deref(), Some("/tmp/target"));
+    }
+
+    #[test]
+    fn apply_with_no_node_flag() {
+        let parsed = parse_args(&args(&["apply", "--no-node"]));
+        assert!(parsed.error.is_none());
+        assert_eq!(parsed.command, "apply");
+        assert!(parsed.skip_node);
+    }
+}

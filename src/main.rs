@@ -139,6 +139,10 @@ fn main() -> std::process::ExitCode {
     // В CLI-only сборке (Termux/Android) GUI нет — сразу консольное меню.
     #[cfg(not(feature = "gui"))]
     if parsed.is_gui() && parsed.error.is_none() {
+        // Бинарник собран с `windows_subsystem = "windows"`, поэтому до
+        // инициализации консоли на Windows её может не быть — без этого
+        // вызова сообщение потерялось бы в headless-сборках Windows.
+        cli_ui::setup_console();
         eprintln!(
             "{}",
             cli_ui::t(

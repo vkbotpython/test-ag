@@ -74,6 +74,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
+      # Проверка cfg-гейтинга CLI-only сборки (фича `gui` выключена) на
+      # обычном раннере, плюс юнит-тесты разбора аргументов бинарника.
+      - name: CLI-only check (feature `gui` disabled)
+        run: |
+          cargo check --no-default-features --all-targets
+          cargo test --no-default-features --bin open-ag-patcher
       - name: Stage artifact
         run: cp target/release/open-ag-patcher Open_AG_Patcher_Linux_${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
@@ -111,17 +117,34 @@ jobs:
   build-termux-arm64:
     name: Build Termux/Android (arm64, CLI-only)
     runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: r26b
+      # Официальная контрольная сумма android-ndk-r26b-linux.zip из
+      # https://dl.google.com/android/repository/repository2-3.xml
+      NDK_SHA1: fdf33d9f6c1b3f16e5459d53a82c7d2201edbcc4
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
+      - name: Cache Android NDK
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ndk-cache
+          key: android-ndk-${{ env.NDK_VERSION }}-linux
+          restore-keys: android-ndk-${{ env.NDK_VERSION }}-
       - name: Install Android NDK
         run: |
-          wget -q https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
-          unzip -q android-ndk-r26b-linux.zip -d "$HOME"
-          echo "$HOME/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+          NDK_DIR="$GITHUB_WORKSPACE/.ndk-cache/android-ndk-$NDK_VERSION"
+          if [ ! -d "$NDK_DIR" ]; then
+            mkdir -p "$GITHUB_WORKSPACE/.ndk-cache"
+            wget -q "https://dl.google.com/android/repository/android-ndk-$NDK_VERSION-linux.zip"
+            echo "$NDK_SHA1  android-ndk-$NDK_VERSION-linux.zip" | sha1sum -c -
+            unzip -q "android-ndk-$NDK_VERSION-linux.zip" -d "$GITHUB_WORKSPACE/.ndk-cache"
+            rm "android-ndk-$NDK_VERSION-linux.zip"
+          fi
+          echo "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
       - name: Build (CLI-only, no GPUI)
         env:
           CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: aarch64-linux-android24-clang

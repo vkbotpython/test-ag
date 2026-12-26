@@ -112,12 +112,71 @@ if [ "$TERMUX" -eq 1 ]; then
     set -- "$@" --no-default-features
     # На самом Termux (host = aarch64-linux-android) собираем нативно,
     # иначе кросс-собираем под Android (нужен установленный NDK с clang).
-    if [ -z "$TARGET" ]; then
-        host_triple=$(rustc -Vv 2>/dev/null | sed -n 's/^host: //p')
-        case "$host_triple" in
-            aarch64-linux-android) ;;
-            *) TARGET="aarch64-linux-android" ;;
+    host_triple=$(rustc -Vv 2>/dev/null | sed -n 's/^host: //p')
+    native_android=0
+    case "$host_triple" in
+        aarch64-linux-android) native_android=1 ;;
+    esac
+    if [ -z "$TARGET" ] && [ "$native_android" -eq 0 ]; then
+        TARGET="aarch64-linux-android"
+    fi
+    # Кросс-сборка требует clang из Android NDK. Если линкер-переменные не
+    # выставлены вручную, пробуем найти NDK (ANDROID_NDK_HOME или
+    # $HOME/android-ndk-*) и подставить переменные сами; иначе падаем с
+    # понятной подсказкой вместо неочевидной ошибки линкера.
+    if [ "$TARGET" = "aarch64-linux-android" ] \
+        && [ "$native_android" -eq 0 ] \
+        && [ -z "${CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER:-}" ]; then
+        ndk_home="${ANDROID_NDK_HOME:-}"
+        if [ -z "$ndk_home" ] || [ ! -d "$ndk_home" ]; then
+            ndk_home=""
+            home_dir="${HOME:-}"
+            if [ -n "$home_dir" ]; then
+                for candidate in "$home_dir"/android-ndk-*; do
+                    if [ -d "$candidate" ]; then
+                        ndk_home="$candidate"
+                        break
+                    fi
+                done
+            fi
+        fi
+        ndk_prebuilt=""
+        case "$OS_NAME" in
+            Linux)
+                ndk_prebuilt="linux-x86_64"
+                if [ "$ARCH_RAW" = "aarch64" ]; then
+                    ndk_prebuilt="linux-aarch64"
+                fi
+                ;;
+            Darwin)
+                ndk_prebuilt="darwin-x86_64"
+                if [ "$ARCH_RAW" = "arm64" ]; then
+                    ndk_prebuilt="darwin-arm64"
+                fi
+                ;;
+            MINGW*|MSYS*|CYGWIN*) ndk_prebuilt="windows-x86_64" ;;
         esac
+        if [ -n "$ndk_home" ] \
+            && [ -d "$ndk_home/toolchains/llvm/prebuilt/$ndk_prebuilt/bin" ]; then
+            PATH="$ndk_home/toolchains/llvm/prebuilt/$ndk_prebuilt/bin:$PATH"
+            CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang
+            CC_aarch64_linux_android=aarch64-linux-android24-clang
+            AR_aarch64_linux_android=llvm-ar
+            export PATH \
+                CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER \
+                CC_aarch64_linux_android \
+                AR_aarch64_linux_android
+            echo "[build] NDK: $ndk_home (toolchains/llvm/prebuilt/$ndk_prebuilt)"
+        else
+            echo "[ERROR] Android NDK not found for cross-building to $TARGET." >&2
+            echo "        Install the NDK and set ANDROID_NDK_HOME (or unpack it into" >&2
+            echo "        \$HOME/android-ndk-*), or export the toolchain variables:" >&2
+            echo "          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android24-clang" >&2
+            echo "          export CC_aarch64_linux_android=aarch64-linux-android24-clang" >&2
+            echo "          export AR_aarch64_linux_android=llvm-ar" >&2
+            echo "        On a Termux device itself this script builds natively (no NDK)." >&2
+            exit 1
+        fi
     fi
 fi
 
