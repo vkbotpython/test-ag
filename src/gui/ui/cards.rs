@@ -4,7 +4,7 @@ use crate::gui::app::AppView;
 use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::{PathKind, TargetCard};
-use crate::gui::ui::widgets::{ButtonKind, button_with_icon, pill};
+use crate::gui::ui::widgets::{ButtonKind, button_with_icon};
 
 impl AppView {
     pub(crate) fn render_card(
@@ -20,33 +20,57 @@ impl AppView {
         path_kind: PathKind,
     ) -> Div {
         let th = self.theme();
-        let status_text = if !card.found {
-            self.tr(Text::NotFound).to_string()
+        let (status_icon, status_text, status_color) = if !card.found {
+            (icons::CROSS, Text::SelectPath, th.muted)
         } else if card.unreadable {
-            self.tr(Text::Unreadable).to_string()
+            (icons::INFO, Text::Unreadable, th.red)
         } else if card.patched {
-            self.tr(Text::AlreadyPatched).to_string()
+            (icons::CHECK, Text::AlreadyPatched, th.yellow)
         } else {
-            self.tr(Text::NotPatched).to_string()
+            (icons::INFO, Text::NotPatched, th.green)
         };
-        let status_color = if !card.found || card.unreadable {
-            th.red
-        } else if card.patched {
-            th.yellow
+        let (found_badge, found_color) = if card.found {
+            (Text::Found, th.green)
         } else {
-            th.green
+            (Text::Missing, th.red)
         };
-        let found_badge = if card.found {
-            self.tr(Text::Found)
-        } else {
-            self.tr(Text::Missing)
-        };
-        let found_color = if card.found { th.green } else { th.red };
-        let path_display = if !card.found && card.path_display == "Not found" {
-            self.tr(Text::NotFound).to_string()
-        } else {
-            card.path_display.clone()
-        };
+        let status_badge = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(rgb(th.pill_bg))
+            .child(
+                svg()
+                    .data(status_icon)
+                    .size(px(15.))
+                    .flex_none()
+                    .text_color(rgb(if card.found {
+                        status_color
+                    } else {
+                        found_color
+                    })),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .text_xs()
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(rgb(found_color))
+                            .child(self.tr(found_badge)),
+                    )
+                    .child(
+                        div()
+                            .text_color(rgb(status_color))
+                            .child(self.tr(status_text)),
+                    ),
+            );
+        let show_path = card.found || card.path_display != "Not found";
         let actions_disabled = self.busy;
         let (patch_id, restore_id, path_id) = match patch_action {
             0 => ("ide-patch", "ide-restore", "ide-path"),
@@ -128,6 +152,7 @@ impl AppView {
                     .flex()
                     .items_center()
                     .justify_between()
+                    .gap_2()
                     .child(
                         div()
                             .flex()
@@ -176,23 +201,16 @@ impl AppView {
                                     ),
                             ),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(pill(found_badge, found_color, th.pill_bg))
-                            .child(pill(status_text, status_color, th.pill_bg)),
-                    ),
+                    .child(status_badge),
             )
             .child(
                 div()
                     .text_xs()
                     .text_color(rgb(if card.found { th.blue } else { th.muted }))
-                    .child(path_display)
+                    .when(show_path, |row| row.child(card.path_display))
                     .child(
                         div()
-                            .mt_1()
+                            .when(show_path, |row| row.mt_1())
                             .flex()
                             .gap_4()
                             .text_xs()
