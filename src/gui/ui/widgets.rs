@@ -1,10 +1,11 @@
 use gpui::{
-    AnimationExt, BoxShadow, Div, FontWeight, SharedString, SpringAnimation, SpringConfig, Stateful,
-    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, svg,
+    AnimationExt, BoxShadow, Div, ElementId, FontWeight, Rgba, SharedString, SpringAnimation,
+    SpringConfig, Stateful, div, linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba,
+    svg,
 };
 
 use crate::gui::icons;
-use crate::gui::theme::{Theme, mix_color, with_alpha};
+use crate::gui::theme::{Theme, mix_color};
 
 pub(crate) fn input_content(
     value: &str,
@@ -52,11 +53,11 @@ pub(crate) fn pill(text: impl Into<SharedString>, fg: u32, bg: u32) -> Div {
         .child(text.into())
 }
 
-/// Visual role of a button: a green call-to-action, an amber warning action or
-/// a quiet neutral surface.
+/// Visual role shared by labeled and icon-only buttons.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ButtonKind {
     Primary,
+    Info,
     Warning,
     Neutral,
 }
@@ -70,37 +71,45 @@ struct ButtonStyle {
     border: u32,
     hover_border: u32,
     fg: u32,
-    highlight: u32,
-    shadow: u32,
+    highlight: Rgba,
+    shadow: Rgba,
 }
 
 fn button_style(kind: ButtonKind, th: Theme) -> ButtonStyle {
     const WHITE: u32 = 0xffffff;
     const BLACK: u32 = 0x000000;
     match kind {
-        ButtonKind::Primary => ButtonStyle {
-            top: mix_color(th.green, WHITE, 0.18),
-            bottom: mix_color(th.green, BLACK, 0.08),
-            hover_top: mix_color(th.green, WHITE, 0.28),
-            hover_bottom: th.green,
-            pressed: mix_color(th.green, BLACK, 0.18),
-            border: mix_color(th.green, WHITE, 0.30),
-            hover_border: mix_color(th.green, WHITE, 0.48),
-            fg: th.on_accent,
-            highlight: with_alpha(WHITE, 0x2e),
-            shadow: with_alpha(th.green, 0x55),
-        },
+        ButtonKind::Primary | ButtonKind::Info => {
+            let base = if kind == ButtonKind::Primary {
+                th.primary_btn
+            } else {
+                th.blue
+            };
+            // Move the highlight away from the label color in either theme.
+            ButtonStyle {
+                top: mix_color(base, th.text, 0.18),
+                bottom: mix_color(base, BLACK, 0.08),
+                hover_top: mix_color(base, th.text, 0.28),
+                hover_bottom: base,
+                pressed: mix_color(base, BLACK, 0.18),
+                border: mix_color(base, th.text, 0.30),
+                hover_border: mix_color(base, th.text, 0.48),
+                fg: th.on_accent,
+                highlight: rgb(WHITE).alpha(0.18),
+                shadow: rgb(base).alpha(0.33),
+            }
+        }
         ButtonKind::Warning => ButtonStyle {
             top: mix_color(th.warn_btn, th.yellow, 0.12),
             bottom: mix_color(th.warn_btn, BLACK, 0.10),
             hover_top: mix_color(th.warn_btn, th.yellow, 0.22),
             hover_bottom: mix_color(th.warn_btn, th.yellow, 0.06),
-            pressed: mix_color(th.warn_btn, BLACK, 0.24),
+            pressed: mix_color(th.warn_btn, th.panel, 0.40),
             border: mix_color(th.warn_btn, th.yellow, 0.42),
             hover_border: mix_color(th.warn_btn, th.yellow, 0.62),
-            fg: th.yellow,
-            highlight: with_alpha(WHITE, 0x1c),
-            shadow: with_alpha(th.yellow, 0x30),
+            fg: mix_color(th.yellow, th.text, 0.24),
+            highlight: rgb(WHITE).alpha(0.11),
+            shadow: rgb(th.yellow).alpha(0.19),
         },
         ButtonKind::Neutral => ButtonStyle {
             top: mix_color(th.dark_btn, WHITE, 0.05),
@@ -111,28 +120,25 @@ fn button_style(kind: ButtonKind, th: Theme) -> ButtonStyle {
             border: th.border,
             hover_border: mix_color(th.border, th.blue, 0.65),
             fg: th.text,
-            highlight: with_alpha(WHITE, 0x12),
-            shadow: with_alpha(BLACK, 0x38),
+            highlight: rgb(WHITE).alpha(0.07),
+            shadow: rgba(th.shadow).opacity(0.35),
         },
     }
 }
 
-fn button_inner(
-    id: &'static str,
-    label: SharedString,
-    icon: Option<&'static [u8]>,
+fn button_base(
+    id: impl Into<ElementId>,
+    icon: &'static [u8],
+    icon_size: f32,
     th: Theme,
     kind: ButtonKind,
 ) -> Stateful<Div> {
     let s = button_style(kind, th);
-    let mut button = div()
+    div()
         .id(id)
         .flex()
         .items_center()
         .justify_center()
-        .gap(px(6.))
-        .px(px(14.))
-        .py(px(8.))
         .rounded_lg()
         .border_1()
         .border_color(rgb(s.border))
@@ -142,8 +148,8 @@ fn button_inner(
             linear_color_stop(rgb(s.bottom), 1.0),
         ))
         .shadow(vec![
-            BoxShadow::new(px(0.), px(1.), rgba(s.highlight).into()).inset(),
-            BoxShadow::new(px(0.), px(3.), rgba(s.shadow).into())
+            BoxShadow::new(px(0.), px(1.), s.highlight.into()).inset(),
+            BoxShadow::new(px(0.), px(3.), s.shadow.into())
                 .blur_radius(px(10.))
                 .spread_radius(px(-2.)),
         ])
@@ -160,37 +166,39 @@ fn button_inner(
                 ))
                 .border_color(rgb(s.hover_border))
         })
-        .active(move |style| style.bg(rgb(s.pressed)).shadow_none());
-    if let Some(icon_data) = icon {
-        button = button.child(
+        .active(move |style| style.bg(rgb(s.pressed)).shadow_none())
+        .child(
             svg()
-                .data(icon_data)
-                .w(px(15.))
-                .h(px(15.))
+                .data(icon)
+                .size(px(icon_size))
                 .flex_none()
                 .text_color(rgb(s.fg)),
-        );
-    }
-    button.child(label)
-}
-
-pub(crate) fn button(
-    id: &'static str,
-    label: impl Into<SharedString>,
-    th: Theme,
-    kind: ButtonKind,
-) -> Stateful<Div> {
-    button_inner(id, label.into(), None, th, kind)
+        )
 }
 
 pub(crate) fn button_with_icon(
-    id: &'static str,
+    id: impl Into<ElementId>,
     label: impl Into<SharedString>,
     icon: &'static [u8],
     th: Theme,
     kind: ButtonKind,
 ) -> Stateful<Div> {
-    button_inner(id, label.into(), Some(icon), th, kind)
+    button_base(id, icon, 15., th, kind)
+        .gap(px(6.))
+        .px(px(14.))
+        .py(px(8.))
+        .child(label.into())
+}
+
+pub(crate) fn icon_button(
+    id: &'static str,
+    icon: &'static [u8],
+    th: Theme,
+    kind: ButtonKind,
+) -> Stateful<Div> {
+    button_base(id, icon, 18., th, kind)
+        .size(px(32.))
+        .flex_none()
 }
 
 /// Pill-shaped toggle button: a mini switch track with a spring-animated knob
@@ -220,10 +228,14 @@ pub(crate) fn toggle_button(
         .py(px(6.))
         .rounded_full()
         .border_1()
-        .cursor_pointer();
+        .cursor_pointer()
+        .active(|style| style.bg(rgb(th.neutral_btn)));
 
     if active {
-        btn = btn.bg(rgb(th.blue_soft)).border_color(rgb(th.blue));
+        btn = btn
+            .bg(rgb(th.blue_soft))
+            .border_color(rgb(th.blue))
+            .hover(|style| style.bg(rgb(mix_color(th.blue_soft, th.blue, 0.10))));
     } else {
         btn = btn
             .bg(rgb(th.dark_btn))
@@ -249,8 +261,7 @@ pub(crate) fn toggle_button(
                     .bg(rgb(if active { th.on_accent } else { th.switch_knob }))
                     .with_spring(
                         format!("{id}-knob"),
-                        SpringAnimation::new(SpringConfig::new(400.0, 28.0, 1.0))
-                            .to(px(knob_x)),
+                        SpringAnimation::new(SpringConfig::new(400.0, 28.0, 1.0)).to(px(knob_x)),
                         move |el, x| el.absolute().top(px(knob_pad)).left(x),
                     ),
             ),
@@ -264,42 +275,12 @@ pub(crate) fn toggle_button(
     )
 }
 
-pub(crate) fn icon_button(
-    id: &'static str,
-    icon_data: &'static [u8],
-    icon_color: u32,
-    bg: u32,
-    border: u32,
-) -> Stateful<Div> {
-    div()
-        .id(id)
-        .flex()
-        .items_center()
-        .justify_center()
-        .w(px(36.))
-        .h(px(36.))
-        .rounded_md()
-        .border_1()
-        .border_color(rgb(border))
-        .bg(rgb(bg))
-        .cursor_pointer()
-        .hover(|style| style.opacity(0.85))
-        .child(
-            svg()
-                .data(icon_data)
-                .w(px(18.))
-                .h(px(18.))
-                .text_color(rgb(icon_color)),
-        )
-}
-
 /// Flat icon button for the segmented header toolbar: no border of its own,
 /// it blends into the toolbar container and highlights only on hover.
 pub(crate) fn toolbar_icon_button(
     id: &'static str,
     icon_data: &'static [u8],
-    icon_color: u32,
-    hover_bg: u32,
+    th: Theme,
 ) -> Stateful<Div> {
     div()
         .id(id)
@@ -310,13 +291,14 @@ pub(crate) fn toolbar_icon_button(
         .h(px(36.))
         .rounded_md()
         .cursor_pointer()
-        .hover(move |style| style.bg(rgb(hover_bg)))
+        .hover(|style| style.bg(rgb(th.hover_bg)))
+        .active(|style| style.bg(rgb(th.neutral_btn)))
         .child(
             svg()
                 .data(icon_data)
                 .w(px(18.))
                 .h(px(18.))
-                .text_color(rgb(icon_color)),
+                .text_color(rgb(th.text)),
         )
 }
 
@@ -333,12 +315,7 @@ pub(crate) fn toolbar_divider(color: u32) -> Div {
 /// Header button that opens the language dropdown: globe icon, the current
 /// language code and a chevron hinting that a list opens below. Highlighted
 /// while the dropdown is open.
-pub(crate) fn lang_trigger(
-    id: &'static str,
-    code: &str,
-    open: bool,
-    th: Theme,
-) -> Stateful<Div> {
+pub(crate) fn lang_trigger(id: &'static str, code: &str, open: bool, th: Theme) -> Stateful<Div> {
     let fg = if open { th.blue } else { th.text };
     let button = div()
         .id(id)
@@ -357,6 +334,7 @@ pub(crate) fn lang_trigger(
             .hover(move |style| style.bg(rgb(th.hover_bg)))
     };
     button
+        .active(|style| style.bg(rgb(th.neutral_btn)))
         .child(
             svg()
                 .data(icons::GLOBE)
@@ -435,6 +413,7 @@ pub(crate) fn social_card(
         .bg(rgb(th.panel))
         .cursor_pointer()
         .hover(|style| style.border_color(rgb(th.blue)).bg(rgb(th.card_hover)))
+        .active(|style| style.bg(rgb(th.blue_soft)))
         .child(
             div()
                 .flex()

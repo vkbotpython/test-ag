@@ -25,6 +25,11 @@ pub const RESTORE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox=
 pub const FOLDER: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>"##;
 pub const CROSS: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>"##;
 
+pub const TRASH: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9 2h6l1 2h5v2H3V4h5zM5 8h14l-1 12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zm4 2v9h2v-9zm4 0v9h2v-9z"/></svg>"##;
+pub const SEND: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 3 23 12 2 21v-7l14-2-14-2z"/></svg>"##;
+pub const NETWORK: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 8Q12-1 22 8M5.5 12Q12 6 18.5 12M9 16q3-3 6 0" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.6"/></svg>"##;
+pub const EXTERNAL_LINK: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M5 4h5v2H5v13h13v-5h2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm8-1h8v8h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H13z"/></svg>"##;
+
 /// The application icon (assets/icon.ico), embedded for in-UI rendering such
 /// as the About dialog. GPUI decodes ICO via the `image` crate.
 pub const APP_ICON: &[u8] = include_bytes!("../../assets/icon.ico");

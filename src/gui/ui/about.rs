@@ -11,7 +11,9 @@ use crate::gui::constants::CARD_NUMBER;
 use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::{ButtonKind, button, feature_card, pill, social_card};
+use crate::gui::ui::widgets::{
+    ButtonKind, button_with_icon, feature_card, icon_button, pill, social_card,
+};
 
 impl AppView {
     pub(crate) fn render_about(&self, th: Theme, cx: &mut Context<Self>) -> Div {
@@ -113,20 +115,7 @@ impl AppView {
                             ),
                     )
                     .child(
-                        div()
-                            .id("about-close-x")
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .w(px(32.))
-                            .h(px(32.))
-                            .rounded_md()
-                            .bg(rgb(th.dark_btn))
-                            .text_lg()
-                            .text_color(rgb(th.muted))
-                            .cursor_pointer()
-                            .hover(|style| style.bg(rgb(th.hover_bg)))
-                            .child("×")
+                        icon_button("about-close-x", icons::CROSS, th, ButtonKind::Neutral)
                             .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                     ),
             )
@@ -355,32 +344,14 @@ impl AppView {
                             ),
                     )
                     .child(
-                        div()
-                            .id("about-copy-card")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px_4()
-                            .py_2()
-                            .rounded_lg()
-                            .bg(rgb(th.green))
-                            .cursor_pointer()
-                            .hover(|style| style.opacity(0.9))
-                            .child(
-                                svg()
-                                    .data(copy_icon)
-                                    .w(px(16.))
-                                    .h(px(16.))
-                                    .text_color(rgb(th.on_accent)),
-                            )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(th.on_accent))
-                                    .child(copy_label),
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.copy_card_number(cx))),
+                        button_with_icon(
+                            "about-copy-card",
+                            copy_label,
+                            copy_icon,
+                            th,
+                            ButtonKind::Primary,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.copy_card_number(cx))),
                     ),
             )
             .child(
@@ -421,8 +392,14 @@ impl AppView {
             )
             .child(
                 div().flex().justify_end().child(
-                    button("about-close", self.tr(Text::Close), th, ButtonKind::Primary)
-                        .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                    button_with_icon(
+                        "about-close",
+                        self.tr(Text::Close),
+                        icons::CROSS,
+                        th,
+                        ButtonKind::Neutral,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                 ),
             )
     }

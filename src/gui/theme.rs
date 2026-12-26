@@ -26,6 +26,7 @@ pub struct Theme {
     pub red_soft: u32,
     pub neutral_btn: u32,
     pub dark_btn: u32,
+    pub primary_btn: u32,
     pub warn_btn: u32,
     pub on_accent: u32,
     pub switch_knob: u32,
@@ -57,6 +58,7 @@ const DARK_THEME: Theme = Theme {
     red_soft: 0x2b161b,
     neutral_btn: 0x334155,
     dark_btn: 0x1e293b,
+    primary_btn: 0x30d158,
     warn_btn: 0x4b3f1a,
     on_accent: 0x0b0f17,
     switch_knob: 0xf1f5f9,
@@ -88,6 +90,7 @@ const LIGHT_THEME: Theme = Theme {
     red_soft: 0xfee2e2,
     neutral_btn: 0xe2e8f0,
     dark_btn: 0xedf2f8,
+    primary_btn: 0x12783b,
     warn_btn: 0xfef3c7,
     on_accent: 0xffffff,
     switch_knob: 0xffffff,
@@ -131,12 +134,6 @@ pub fn mix_color(a: u32, b: u32, t: f32) -> u32 {
     (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
-/// Turns a 0xRRGGBB color plus an alpha byte into an 0xRRGGBBAA color.
-#[cfg(feature = "gui")]
-pub fn with_alpha(color: u32, alpha: u8) -> u32 {
-    ((color & 0x00ff_ffff) << 8) | alpha as u32
-}
-
 /// Smoothly blends two themes. Works for both RGB colors (0xRRGGBB) and
 /// RGBA colors (0xRRGGBBAA) because every channel is interpolated independently.
 #[cfg(feature = "gui")]
@@ -169,6 +166,7 @@ pub fn lerp_theme(from: Theme, to: Theme, t: f32) -> Theme {
         red_soft: blend(from.red_soft, to.red_soft),
         neutral_btn: blend(from.neutral_btn, to.neutral_btn),
         dark_btn: blend(from.dark_btn, to.dark_btn),
+        primary_btn: blend(from.primary_btn, to.primary_btn),
         warn_btn: blend(from.warn_btn, to.warn_btn),
         on_accent: blend(from.on_accent, to.on_accent),
         switch_knob: blend(from.switch_knob, to.switch_knob),

@@ -9,8 +9,9 @@ use open_ag_patcher::interaction::LogLevel;
 
 use crate::gui::app::{AppView, LOG_ANIM_SECS, ease_out_cubic};
 use crate::gui::i18n::Text;
+use crate::gui::icons;
 use crate::gui::models::LogContent;
-use crate::gui::ui::widgets::{ButtonKind, button};
+use crate::gui::ui::widgets::{ButtonKind, button_with_icon};
 
 /// Разбивает строку лога на сегменты: (фрагмент, является_ссылкой).
 /// Фрагментами-ссылками считаются URL, начинающиеся с http:// или https://.
@@ -58,12 +59,17 @@ impl AppView {
                             .child(self.tr(Text::Output)),
                     )
                     .child(
-                        button("clear-logs", clear_label, th, ButtonKind::Neutral).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.logs.clear();
-                                cx.notify();
-                            }),
-                        ),
+                        button_with_icon(
+                            "clear-logs",
+                            clear_label,
+                            icons::TRASH,
+                            th,
+                            ButtonKind::Neutral,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.logs.clear();
+                            cx.notify();
+                        })),
                     ),
             )
             .child(
@@ -143,23 +149,20 @@ impl AppView {
                                                 div()
                                                     .flex()
                                                     .flex_row()
+                                                    .flex_wrap()
                                                     .items_center()
                                                     .gap_2()
                                                     .child(
-                                                        div()
-                                                            .id(format!("report-open-path-{row_idx}"))
+                                                        button_with_icon(
+                                                            format!("report-open-path-{row_idx}"),
+                                                            open_label,
+                                                            icons::FOLDER,
+                                                            th,
+                                                            ButtonKind::Neutral,
+                                                        )
                                                             .px_2()
                                                             .py_1()
-                                                            .rounded_md()
-                                                            .border_1()
-                                                            .border_color(rgb(th.border))
-                                                            .bg(rgb(th.dark_btn))
                                                             .text_xs()
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .text_color(rgb(th.text))
-                                                            .cursor_pointer()
-                                                            .hover(|style| style.opacity(0.85))
-                                                            .child(open_label)
                                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                                 if let Err(e) = flow_ext::open_folder(
                                                                     Path::new(&open_path),
@@ -180,20 +183,16 @@ impl AppView {
                                                             })),
                                                     )
                                                     .child(
-                                                        div()
-                                                            .id(format!("report-copy-path-{row_idx}"))
+                                                        button_with_icon(
+                                                            format!("report-copy-path-{row_idx}"),
+                                                            copy_label,
+                                                            icons::COPY,
+                                                            th,
+                                                            ButtonKind::Neutral,
+                                                        )
                                                             .px_2()
                                                             .py_1()
-                                                            .rounded_md()
-                                                            .border_1()
-                                                            .border_color(rgb(th.border))
-                                                            .bg(rgb(th.dark_btn))
                                                             .text_xs()
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .text_color(rgb(th.text))
-                                                            .cursor_pointer()
-                                                            .hover(|style| style.opacity(0.85))
-                                                            .child(copy_label)
                                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                                 cx.write_to_clipboard(
                                                                     ClipboardItem::new_string(

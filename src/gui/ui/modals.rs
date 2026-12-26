@@ -10,7 +10,7 @@ use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::{Modal, PathKind};
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::{ButtonKind, button, button_with_icon, input_content};
+use crate::gui::ui::widgets::{ButtonKind, button_with_icon, icon_button, input_content};
 
 fn modal_shadow(th: Theme) -> Vec<BoxShadow> {
     vec![
@@ -232,9 +232,10 @@ impl AppView {
                         .justify_end()
                         .gap_2()
                         .child(
-                            button(
+                            button_with_icon(
                                 "captcha-cancel",
                                 self.tr(Text::Cancel),
+                                icons::CROSS,
                                 th,
                                 ButtonKind::Neutral,
                             )
@@ -246,9 +247,10 @@ impl AppView {
                             })),
                         )
                         .child(
-                            button(
+                            button_with_icon(
                                 "captcha-submit",
                                 self.tr(Text::Submit),
+                                icons::SEND,
                                 th,
                                 ButtonKind::Primary,
                             )
@@ -317,23 +319,7 @@ impl AppView {
                             ),
                     )
                     .child(
-                        div()
-                            .id("path-close")
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .w(px(32.))
-                            .h(px(32.))
-                            .flex_none()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(rgb(th.border))
-                            .bg(rgb(th.dark_btn))
-                            .text_lg()
-                            .text_color(rgb(th.muted))
-                            .cursor_pointer()
-                            .hover(|style| style.bg(rgb(th.hover_bg)).text_color(rgb(th.text)))
-                            .child("×")
+                        icon_button("path-close", icons::CROSS, th, ButtonKind::Neutral)
                             .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                     );
 
@@ -463,9 +449,10 @@ impl AppView {
                             .items_center()
                             .gap_2()
                             .child(
-                                button(
+                                button_with_icon(
                                     "path-cancel",
                                     cancel_label,
+                                    icons::CROSS,
                                     th,
                                     ButtonKind::Neutral,
                                 )
@@ -540,6 +527,7 @@ impl AppView {
                     .border_color(rgb(th.blue))
                     .bg(rgb(if selected { th.blue_soft } else { th.hover_bg }))
             })
+            .active(|style| style.bg(rgb(th.neutral_btn)))
             .child(
                 div()
                     .flex()

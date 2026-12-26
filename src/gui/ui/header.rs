@@ -1,4 +1,6 @@
-use gpui::{AnyView, Context, Div, FontWeight, SharedString, Window, div, prelude::*, rgb};
+use gpui::{
+    AnyView, Context, Div, FontWeight, SharedString, Window, div, prelude::*, px, rgb, svg,
+};
 
 use open_ag_patcher::constants::VERSION;
 use open_ag_patcher::utils::update::UpdateResult;
@@ -7,7 +9,9 @@ use crate::gui::app::AppView;
 use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::theme::ThemeKind;
-use crate::gui::ui::widgets::{icon_button, lang_trigger, pill, toolbar_divider, toolbar_icon_button};
+use crate::gui::ui::widgets::{
+    ButtonKind, icon_button, lang_trigger, pill, toolbar_divider, toolbar_icon_button,
+};
 
 /// Small floating view shown as a tooltip above the icon-only header buttons so
 /// their meaning stays discoverable without consuming horizontal space.
@@ -102,8 +106,19 @@ impl AppView {
                             .child(
                                 pill(format!("v{VERSION}"), th.green, th.green_soft)
                                     .id("version-pill")
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(
+                                        svg()
+                                            .data(icons::EXTERNAL_LINK)
+                                            .size(px(13.))
+                                            .flex_none()
+                                            .text_color(rgb(th.green)),
+                                    )
                                     .cursor_pointer()
                                     .hover(|style| style.opacity(0.85))
+                                    .active(|style| style.opacity(0.65))
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.on_open_version_release(cx)
                                     })),
@@ -132,7 +147,8 @@ impl AppView {
                     .border_color(rgb(th.border))
                     .bg(rgb(th.panel_2))
                     .child(
-                        icon_button("btn-update", icons::REFRESH, th.on_accent, th.blue, th.blue)
+                        icon_button("btn-update", icons::REFRESH, th, ButtonKind::Info)
+                            .size(px(36.))
                             .tooltip(move |_window, cx| {
                                 AnyView::from(cx.new(|_| HeaderTooltip {
                                     text: SharedString::from(update_label),
@@ -144,7 +160,7 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.on_check_updates(cx))),
                     )
                     .child(
-                        toolbar_icon_button("btn-verify", icons::GLOBE, th.text, th.hover_bg)
+                        toolbar_icon_button("btn-verify", icons::NETWORK, th)
                             .tooltip(move |_window, cx| {
                                 AnyView::from(cx.new(|_| HeaderTooltip {
                                     text: SharedString::from(verify_label),
@@ -156,7 +172,7 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.on_verify_network(cx))),
                     )
                     .child(
-                        toolbar_icon_button("btn-flow-ext", icons::EXTENSION, th.text, th.hover_bg)
+                        toolbar_icon_button("btn-flow-ext", icons::EXTENSION, th)
                             .tooltip(move |_window, cx| {
                                 AnyView::from(cx.new(|_| HeaderTooltip {
                                     text: SharedString::from(flow_label),
@@ -176,8 +192,7 @@ impl AppView {
                             } else {
                                 icons::MOON
                             },
-                            th.text,
-                            th.hover_bg,
+                            th,
                         )
                         .tooltip(move |_window, cx| {
                             AnyView::from(cx.new(|_| HeaderTooltip {
@@ -203,7 +218,7 @@ impl AppView {
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_lang_menu(cx))),
                     )
                     .child(
-                        toolbar_icon_button("btn-about", icons::INFO, th.text, th.hover_bg)
+                        toolbar_icon_button("btn-about", icons::INFO, th)
                             .tooltip(move |_window, cx| {
                                 AnyView::from(cx.new(|_| HeaderTooltip {
                                     text: SharedString::from(about_label),

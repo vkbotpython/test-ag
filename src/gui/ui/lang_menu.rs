@@ -204,6 +204,7 @@ impl AppView {
                     style.bg(rgb(th.hover_bg))
                 }
             })
+            .active(|style| style.bg(rgb(th.neutral_btn)))
             .on_click(cx.listener(move |this, _, _, cx| this.select_lang(lang, cx)))
             .child(
                 img(flags::flag_image(lang))
