@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "መንገዱ ባዶ ነው።",
     apply_path: "መንገድ ተግብር",
     example: "ምሳሌ",
+    browse: "አስስ…",
+    browse_folder: "አቃፊ…",
     // Ошибка resolving пути
     resolve_failed: "ትክክለኛ {} ዒላማ መለየት አልተቻለም።",
     // Окно «О программе»

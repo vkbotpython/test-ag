@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Pad is leeg.",
     apply_path: "Pas pad toe",
     example: "Voorbeeld",
+    browse: "Blaai…",
+    browse_folder: "Vouer…",
     // Ошибка resolving пути
     resolve_failed: "Kon nie 'n geldige {}-teiken oplos nie.",
     // Окно «О программе»

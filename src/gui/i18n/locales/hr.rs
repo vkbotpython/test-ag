@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Staza je prazna.",
     apply_path: "Primijeni stazu",
     example: "Primjer",
+    browse: "Pregledaj…",
+    browse_folder: "Mapa…",
     // Ошибка resolving пути
     resolve_failed: "Nije moguće odrediti valjanu {} metu.",
     // Окно «О программе»

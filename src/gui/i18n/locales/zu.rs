@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Indlela ayinalutho.",
     apply_path: "Sebenzisa indlela",
     example: "Isibonelo",
+    browse: "Phequlula…",
+    browse_folder: "Ifolda…",
     // Ошибка resolving пути
     resolve_failed: "Ayikwazanga ukuthola inhloso efanele ye{}.",
     // Окно «О программе»

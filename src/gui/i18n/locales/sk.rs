@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Cesta je prázdna.",
     apply_path: "Použiť cestu",
     example: "Príklad",
+    browse: "Prehľadávať…",
+    browse_folder: "Priečinok…",
     // Ошибка resolving пути
     resolve_failed: "Nepodarilo sa určiť platný cieľ {}.",
     // Окно «О программе»

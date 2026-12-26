@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Stien er tom.",
     apply_path: "Bruk sti",
     example: "Eksempel",
+    browse: "Bla gjennom…",
+    browse_folder: "Mappe…",
     // Ошибка resolving пути
     resolve_failed: "Kunne ikke finne et gyldig {}-mål.",
     // Окно «О программе»

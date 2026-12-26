@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Kelias tuščias.",
     apply_path: "Taikyti kelią",
     example: "Pavyzdys",
+    browse: "Naršyti…",
+    browse_folder: "Aplankas…",
     // Ошибка resolving пути
     resolve_failed: "Nepavyko rasti tinkamo {} taikinio.",
     // Окно «О программе»

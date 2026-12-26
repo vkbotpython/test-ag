@@ -2,7 +2,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use async_channel::{Receiver, Sender};
-use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, ScrollHandle, Window};
+use gpui::{
+    ClipboardItem, Context, FocusHandle, KeyDownEvent, PathPromptOptions, ScrollHandle, Window,
+};
 
 use open_ag_patcher::agy::discovery::{find_agy_binary, resolve_agy_path};
 use open_ag_patcher::agy::patcher as agy_patcher;
@@ -1085,6 +1087,50 @@ impl AppView {
         self.modal_seq = self.modal_seq.wrapping_add(1);
         self.focus_input_next = true;
         cx.notify();
+    }
+
+    pub(crate) fn browse_custom_path(&self, folder_only: bool, cx: &mut Context<Self>) {
+        let Some(Modal::CustomPath { kind, .. }) = &self.modal else {
+            return;
+        };
+        let kind = *kind;
+        let modal_seq = self.modal_seq;
+        let picker = cx.prompt_for_paths(PathPromptOptions {
+            files: !folder_only,
+            directories: folder_only || cx.can_select_mixed_files_and_dirs(),
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn(async move |this, cx| {
+            let result = picker.await;
+            let _ = this.update(cx, |this, cx| {
+                let Some(Modal::CustomPath {
+                    kind: current,
+                    input,
+                    error,
+                }) = &mut this.modal
+                else {
+                    return;
+                };
+                if this.modal_seq != modal_seq || *current != kind {
+                    return;
+                }
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.first() {
+                            *input = path.display().to_string();
+                            *error = None;
+                        }
+                    }
+                    Ok(Ok(None)) => {}
+                    Ok(Err(err)) => *error = Some(err.to_string()),
+                    Err(err) => *error = Some(err.to_string()),
+                }
+                this.focus_input_next = true;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub(crate) fn open_about(&mut self, cx: &mut Context<Self>) {

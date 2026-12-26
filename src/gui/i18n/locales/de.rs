@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Pfad ist leer.",
     apply_path: "Pfad anwenden",
     example: "Beispiel",
+    browse: "Durchsuchen…",
+    browse_folder: "Ordner…",
     // Ошибка resolving пути
     resolve_failed: "Konnte kein gültiges {}-Ziel ermitteln.",
     // Окно «О программе»

@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Njia haina kitu.",
     apply_path: "Tumia njia",
     example: "Mfano",
+    browse: "Vinjari…",
+    browse_folder: "Folda…",
     // Ошибка resolving пути
     resolve_failed: "Haikuwezekana kubaini lengo halali la {}.",
     // Окно «О программе»

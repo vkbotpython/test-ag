@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Ուղին դատարկ է.",
     apply_path: "Կիրառել ուղին",
     example: "Օրինակ",
+    browse: "Ընտրել…",
+    browse_folder: "Թղթապանակ…",
     // Ошибка resolving пути
     resolve_failed: "Հնարավոր չէ գտնել վավեր {} թիրախ.",
     // Окно «О программе»

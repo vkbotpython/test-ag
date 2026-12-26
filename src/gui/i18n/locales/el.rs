@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Η διαδρομή είναι κενή.",
     apply_path: "Εφαρμογή διαδρομής",
     example: "Παράδειγμα",
+    browse: "Αναζήτηση…",
+    browse_folder: "Φάκελος…",
     // Ошибка resolving пути
     resolve_failed: "Δεν ήταν δυνατός ο εντοπισμός έγκυρου στόχ {}.",
     // Окно «О программе»

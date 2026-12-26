@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Pot je prazna.",
     apply_path: "Uporabi pot",
     example: "Primer",
+    browse: "Prebrskaj…",
+    browse_folder: "Mapa…",
     // Ошибка resolving пути
     resolve_failed: "Ni bilo mogoče določiti veljavne {} tarče.",
     // Окно «О программе»

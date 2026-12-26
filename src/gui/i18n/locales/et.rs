@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Tee on tühi.",
     apply_path: "Rakenda tee",
     example: "Näide",
+    browse: "Sirvi…",
+    browse_folder: "Kaust…",
     // Ошибка resolving пути
     resolve_failed: "Ei õnnestunud leida kehtivat {} sihti.",
     // Окно «О программе»

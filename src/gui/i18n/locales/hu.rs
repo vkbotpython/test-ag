@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Az útvonal üres.",
     apply_path: "Útvonal alkalmazása",
     example: "Példa",
+    browse: "Tallózás…",
+    browse_folder: "Mappa…",
     // Ошибка resolving пути
     resolve_failed: "Nem sikerült érvényes {} célpontot meghatározni.",
     // Окно «О программе»

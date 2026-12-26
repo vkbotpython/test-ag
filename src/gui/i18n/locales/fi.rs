@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Polku on tyhjä.",
     apply_path: "Käytä polku",
     example: "Esimerkki",
+    browse: "Selaa…",
+    browse_folder: "Kansio…",
     // Ошибка resolving пути
     resolve_failed: "Ei voitu löytää kelvollista {}-kohdetta.",
     // Окно «О программе»

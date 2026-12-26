@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Путања је празна.",
     apply_path: "Примени путању",
     example: "Пример",
+    browse: "Прегледај…",
+    browse_folder: "Фасцикла…",
     // Ошибка resolving пути
     resolve_failed: "Није могуће одредити важећу {} мета.",
     // Окно «О программе»

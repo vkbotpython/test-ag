@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Il percorso è vuoto.",
     apply_path: "Applica percorso",
     example: "Esempio",
+    browse: "Sfoglia…",
+    browse_folder: "Cartella…",
     // Ошибка resolving пути
     resolve_failed: "Impossibile risolvere un obiettivo {} valido.",
     // Окно «О программе»

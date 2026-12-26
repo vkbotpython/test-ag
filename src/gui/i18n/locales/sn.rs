@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Nzira haina chinhu.",
     apply_path: "Shandisa nzira",
     example: "Muenzaniso",
+    browse: "Tsvaga…",
+    browse_folder: "Forodha…",
     // Ошибка resolving пути
     resolve_failed: "Takundikana kuwana chinangwa chinoshanda {}.",
     // Окно «О программе»

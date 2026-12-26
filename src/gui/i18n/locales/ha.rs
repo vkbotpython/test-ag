@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Hanyar babu komai.",
     apply_path: "Yin amfani da hanyar",
     example: "Misali",
+    browse: "Nemo…",
+    browse_folder: "Babban fayil…",
     // Ошибка resolving пути
     resolve_failed: "Ba a iya gano manuɗar {} mai inganci ba.",
     // Окно «О программе»

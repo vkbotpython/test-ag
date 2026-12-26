@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Ụzọ efu.",
     apply_path: "Tinye ụzọ",
     example: "Ihe atụ",
+    browse: "Chọgharịa…",
+    browse_folder: "Nchekwa faịlụ…",
     // Ошибка resolving пути
     resolve_failed: "Enweghị ike ịchọpụta {} ziri ezi.",
     // Окно «О программе»

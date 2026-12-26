@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Sökvägen är tom.",
     apply_path: "Verkställ sökväg",
     example: "Exempel",
+    browse: "Bläddra…",
+    browse_folder: "Mapp…",
     // Ошибка resolving пути
     resolve_failed: "Kunde inte hitta ett giltigt {}-mål.",
     // Окно «О программе»

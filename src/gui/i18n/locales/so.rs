@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Jidka waa madhan.",
     apply_path: "Fuli jidka",
     example: "Tusaale",
+    browse: "Raadi…",
+    browse_folder: "Galka…",
     // Ошибка resolving пути
     resolve_failed: "Lama helin bar-tilmaame sax ah oo {} ah.",
     // Окно «О программе»

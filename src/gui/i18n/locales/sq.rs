@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Rruga është bosh.",
     apply_path: "Apliko rrugën",
     example: "Shembull",
+    browse: "Shfleto…",
+    browse_folder: "Dosje…",
     // Ошибка resolving пути
     resolve_failed: "Nuk u gjet një objektiv i vlefshëm {}.",
     // Окно «О программе»

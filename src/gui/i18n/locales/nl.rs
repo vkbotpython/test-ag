@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Pad is leeg.",
     apply_path: "Pad toepassen",
     example: "Voorbeeld",
+    browse: "Bladeren…",
+    browse_folder: "Map…",
     // Ошибка resolving пути
     resolve_failed: "Kon geen geldig {}-doel vinden.",
     // Окно «О программе»

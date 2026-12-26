@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Ceļš ir tukšs.",
     apply_path: "Pielietot ceļu",
     example: "Piemērs",
+    browse: "Pārlūkot…",
+    browse_folder: "Mape…",
     // Ошибка resolving пути
     resolve_failed: "Neizdevās atrast derīgu {} mērķi.",
     // Окно «О программе»

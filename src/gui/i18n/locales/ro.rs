@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Calea este goală.",
     apply_path: "Aplică calea",
     example: "Exemplu",
+    browse: "Răsfoire…",
+    browse_folder: "Dosar…",
     // Ошибка resolving пути
     resolve_failed: "Nu s-a putut determina o țintă validă {}.",
     // Окно «О программе»

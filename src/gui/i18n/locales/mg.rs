@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Fo ny lalana.",
     apply_path: "Ampiharo ny lalana",
     example: "Ohatra",
+    browse: "Hijery…",
+    browse_folder: "Lahatahiry…",
     // Ошибка resolving пути
     resolve_failed: "Tsy afaka nahitana tanjona mety {}.",
     // Окно «О программе»

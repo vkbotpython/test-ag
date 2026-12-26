@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Ścieżka jest pusta.",
     apply_path: "Zastosuj ścieżkę",
     example: "Przykład",
+    browse: "Przeglądaj…",
+    browse_folder: "Folder…",
     // Ошибка resolving пути
     resolve_failed: "Nie udało się określić poprawnego celu {}.",
     // Окно «О программе»

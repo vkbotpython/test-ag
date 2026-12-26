@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Karaan duwwaa dha.",
     apply_path: "Karaa maxxansi",
     example: "Fakkeenya",
+    browse: "Sakattaʼi…",
+    browse_folder: "Ukaankaa…",
     // Ошибка resolving пути
     resolve_failed: "Kaayyoo sirreeffaa {} hin argamne.",
     // Окно «О программе»

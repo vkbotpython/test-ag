@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Yoʻl boʻsh.",
     apply_path: "Yoʻlni qoʻllash",
     example: "Misol",
+    browse: "Tanlash…",
+    browse_folder: "Jild…",
     // Ошибка resolving пути
     resolve_failed: "Yaroqli {} maqsadni aniqlab boʻlmadi.",
     // Окно «О программе»

@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Yol boş.",
     apply_path: "Yolu uygula",
     example: "Örnek",
+    browse: "Göz at…",
+    browse_folder: "Klasör…",
     // Ошибка resolving пути
     resolve_failed: "Geçerli bir {} hedefi çözümlenemedi.",
     // Окно «О программе»

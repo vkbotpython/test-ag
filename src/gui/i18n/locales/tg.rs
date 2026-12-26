@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Роҳ нишон дода нашуд.",
     apply_path: "Татбиқи роҳ",
     example: "Мисол",
+    browse: "Интихоб…",
+    browse_folder: "Ҷузвдон…",
     // Ошибка resolving пути
     resolve_failed: "Роҳи дурусти {} муайян карда нашуд.",
     // Окно «О программе»

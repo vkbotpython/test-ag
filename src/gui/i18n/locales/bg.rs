@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Пътят е празен.",
     apply_path: "Приложи пътя",
     example: "Пример",
+    browse: "Преглед…",
+    browse_folder: "Папка…",
     // Ошибка resolving пути
     resolve_failed: "Не успях да определя валидна {} цел.",
     // Окно «О программе»

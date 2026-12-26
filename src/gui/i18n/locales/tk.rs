@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Ýol görkezilmedi.",
     apply_path: "Ýoly ulan",
     example: "Mysal",
+    browse: "Saýla…",
+    browse_folder: "Bukja…",
     // Ошибка resolving пути
     resolve_failed: "{} üçin dogry nyşan ýolyny kesgitläp bolmady.",
     // Окно «О программе»

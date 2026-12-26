@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Ọ̀nà náà ṣofo ni.",
     apply_path: "Lo ọ̀nà",
     example: "Àpẹẹrẹ",
+    browse: "Ṣàwárí…",
+    browse_folder: "Fódà…",
     // Ошибка resolving пути
     resolve_failed: "A kò lè pinnu ibi-àfo {} tó wọ́pọ̀.",
     // Окно «О программе»

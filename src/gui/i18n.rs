@@ -559,6 +559,8 @@ pub struct Strings {
     pub path_empty: &'static str,
     pub apply_path: &'static str,
     pub example: &'static str,
+    pub browse: &'static str,
+    pub browse_folder: &'static str,
     // Ошибка resolving пути
     pub resolve_failed: &'static str,
     // Окно «О программе»
@@ -697,6 +699,8 @@ pub enum Text {
     PathEmpty,
     ApplyPath,
     Example,
+    Browse,
+    BrowseFolder,
     // Ошибка resolving пути
     ResolveFailed,
     // Окно «О программе»
@@ -816,6 +820,8 @@ impl Text {
             Text::PathEmpty => s.path_empty,
             Text::ApplyPath => s.apply_path,
             Text::Example => s.example,
+            Text::Browse => s.browse,
+            Text::BrowseFolder => s.browse_folder,
             // Ошибка resolving пути
             Text::ResolveFailed => s.resolve_failed,
             // Окно «О программе»
@@ -931,6 +937,8 @@ impl Text {
         Text::PathEmpty,
         Text::ApplyPath,
         Text::Example,
+        Text::Browse,
+        Text::BrowseFolder,
         Text::ResolveFailed,
         Text::AboutTagline,
         Text::AboutProducts,

@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "მისამართი არ არის მითითებული.",
     apply_path: "მისამართის გამოყენება",
     example: "მაგალითი",
+    browse: "არჩევა…",
+    browse_folder: "საქაღალდე…",
     // Ошибка resolving пути
     resolve_failed: "ვერ მოხერხდა {} სამიზნის სწორი მისამართის განსაზღვრა.",
     // Окно «О программе»

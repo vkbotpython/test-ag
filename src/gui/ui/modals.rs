@@ -340,6 +340,49 @@ impl AppView {
                         .map(|pk| self.render_path_tab(pk, pk == kind, cx)),
                     );
 
+                let mixed = cx.can_select_mixed_files_and_dirs();
+                let path_row = div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        self.render_text_input(
+                            "path-input",
+                            input,
+                            placeholder,
+                            input_focused,
+                            has_error,
+                            cx,
+                        )
+                        .flex_1()
+                        .min_w_0(),
+                    )
+                    .child(
+                        button_with_icon(
+                            "path-browse",
+                            self.tr(Text::Browse),
+                            if mixed { icons::FOLDER } else { icons::FILE },
+                            th,
+                            ButtonKind::Neutral,
+                        )
+                        .flex_none()
+                        .on_click(cx.listener(|this, _, _, cx| this.browse_custom_path(false, cx))),
+                    )
+                    .when(!mixed, |row| {
+                        row.child(
+                            button_with_icon(
+                                "path-folder",
+                                self.tr(Text::BrowseFolder),
+                                icons::FOLDER,
+                                th,
+                                ButtonKind::Neutral,
+                            )
+                            .flex_none()
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.browse_custom_path(true, cx)),
+                            ),
+                        )
+                    });
+
                 let body = div()
                     .mt_5()
                     .flex()
@@ -382,14 +425,7 @@ impl AppView {
                                     .child(kind.example()),
                             ),
                     )
-                    .child(self.render_text_input(
-                        "path-input",
-                        input,
-                        placeholder,
-                        input_focused,
-                        has_error,
-                        cx,
-                    ))
+                    .child(path_row)
                     .children(error.as_ref().map(|err| {
                         div()
                             .flex()

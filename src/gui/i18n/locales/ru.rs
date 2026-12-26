@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Путь не указан.",
     apply_path: "Применить путь",
     example: "Пример",
+    browse: "Обзор…",
+    browse_folder: "Папка…",
     // Ошибка resolving пути
     resolve_failed: "Не удалось определить корректный путь для {}.",
     // Окно «О программе»

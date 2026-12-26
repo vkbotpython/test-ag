@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Жол бос.",
     apply_path: "Жолды қолдану",
     example: "Мысал",
+    browse: "Шолу…",
+    browse_folder: "Қалта…",
     // Ошибка resolving пути
     resolve_failed: "Жарамды {} мақсатын анықтау мүмкін болмады.",
     // Окно «О программе»

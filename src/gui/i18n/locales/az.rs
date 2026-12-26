@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "Yol göstərilməyib.",
     apply_path: "Yolu tətbiq et",
     example: "Nümunə",
+    browse: "Gözdən keçir…",
+    browse_folder: "Qovluq…",
     // Ошибка resolving пути
     resolve_failed: "{} üçün düzgün hədəf yolu müəyyən edilə bilmədi.",
     // Окно «О программе»

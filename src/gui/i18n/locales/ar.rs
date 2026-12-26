@@ -56,6 +56,8 @@ pub static STRINGS: Strings = Strings {
     path_empty: "المسار فارغ.",
     apply_path: "تطبيق المسار",
     example: "مثال",
+    browse: "تصفّح…",
+    browse_folder: "مجلد…",
     // Ошибка resolving пути
     resolve_failed: "تعذّر تحديد هدف {} صالح.",
     // Окно «О программе»
