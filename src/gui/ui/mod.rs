@@ -18,7 +18,7 @@ use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::PathKind;
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::{button, pill};
+use crate::gui::ui::widgets::{button, pill, toggle_button};
 
 impl AppView {
     /// Custom always-visible scrollbar for the targets list. GPUI does not draw
@@ -93,16 +93,6 @@ impl Render for AppView {
         };
 
         let no_node_label = self.bi("Без проверки Node.js", "Skip Node.js check");
-        let no_node_bg = if self.no_node_apply {
-            th.blue
-        } else {
-            th.dark_btn
-        };
-        let no_node_fg = if self.no_node_apply {
-            th.on_accent
-        } else {
-            th.text
-        };
 
         let left_column = div()
             .flex()
@@ -129,10 +119,15 @@ impl Render for AppView {
                             .items_center()
                             .gap_2()
                             .child(
-                                button("toggle-no-node", no_node_label, no_node_bg, no_node_fg)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_no_node(cx)
-                                    })),
+                                toggle_button(
+                                    "toggle-no-node",
+                                    no_node_label,
+                                    self.no_node_apply,
+                                    th,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_no_node(cx)
+                                })),
                             )
                             .child(pill(
                                 busy_note,

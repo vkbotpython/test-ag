@@ -1,4 +1,7 @@
-use gpui::{Div, FontWeight, SharedString, Stateful, div, prelude::*, px, rgb, svg};
+use gpui::{
+    AnimationExt, Div, FontWeight, SharedString, SpringAnimation, SpringConfig, Stateful, div,
+    prelude::*, px, rgb, svg,
+};
 
 use crate::gui::icons;
 use crate::gui::theme::Theme;
@@ -67,6 +70,77 @@ pub(crate) fn button(
         .cursor_pointer()
         .hover(|style| style.opacity(0.9))
         .child(label.into())
+}
+
+/// Pill-shaped toggle button: a mini switch track with a spring-animated knob
+/// plus a label. The whole pill is clickable; clicking flips the state and the
+/// knob slides to the other end with a soft spring.
+pub(crate) fn toggle_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    active: bool,
+    th: Theme,
+) -> Stateful<Div> {
+    // Switch track geometry.
+    let track_w = 28.0_f32;
+    let track_h = 16.0_f32;
+    let knob_d = 12.0_f32;
+    let knob_pad = 2.0_f32;
+    let travel = track_w - knob_d - knob_pad * 2.0;
+    let knob_x = if active { travel } else { 0.0 };
+
+    let mut btn = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_2()
+        .pl(px(8.))
+        .pr_3()
+        .py(px(6.))
+        .rounded_full()
+        .border_1()
+        .cursor_pointer();
+
+    if active {
+        btn = btn.bg(rgb(th.blue_soft)).border_color(rgb(th.blue));
+    } else {
+        btn = btn
+            .bg(rgb(th.dark_btn))
+            .border_color(rgb(th.border))
+            .hover(|style| style.bg(rgb(th.hover_bg)));
+    }
+
+    btn.child(
+        // Switch track.
+        div()
+            .relative()
+            .w(px(track_w))
+            .h(px(track_h))
+            .rounded_full()
+            .bg(rgb(if active { th.blue } else { th.neutral_btn }))
+            .child(
+                // Sliding knob; the spring keeps position and velocity across
+                // retargets, so rapid clicks stay smooth.
+                div()
+                    .w(px(knob_d))
+                    .h(px(knob_d))
+                    .rounded_full()
+                    .bg(rgb(if active { th.on_accent } else { th.switch_knob }))
+                    .with_spring(
+                        format!("{id}-knob"),
+                        SpringAnimation::new(SpringConfig::new(400.0, 28.0, 1.0))
+                            .to(px(knob_x)),
+                        move |el, x| el.absolute().top(px(knob_pad)).left(x),
+                    ),
+            ),
+    )
+    .child(
+        div()
+            .text_sm()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(if active { th.blue } else { th.text }))
+            .child(label.into()),
+    )
 }
 
 pub(crate) fn icon_button(
