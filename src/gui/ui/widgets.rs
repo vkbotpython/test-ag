@@ -1,10 +1,10 @@
 use gpui::{
-    AnimationExt, Div, FontWeight, SharedString, SpringAnimation, SpringConfig, Stateful, div,
-    prelude::*, px, rgb, svg,
+    AnimationExt, BoxShadow, Div, FontWeight, SharedString, SpringAnimation, SpringConfig, Stateful,
+    div, linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, svg,
 };
 
 use crate::gui::icons;
-use crate::gui::theme::Theme;
+use crate::gui::theme::{Theme, mix_color, with_alpha};
 
 pub(crate) fn input_content(
     value: &str,
@@ -52,24 +52,145 @@ pub(crate) fn pill(text: impl Into<SharedString>, fg: u32, bg: u32) -> Div {
         .child(text.into())
 }
 
+/// Visual role of a button: a green call-to-action, an amber warning action or
+/// a quiet neutral surface.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ButtonKind {
+    Primary,
+    Warning,
+    Neutral,
+}
+
+struct ButtonStyle {
+    top: u32,
+    bottom: u32,
+    hover_top: u32,
+    hover_bottom: u32,
+    pressed: u32,
+    border: u32,
+    hover_border: u32,
+    fg: u32,
+    highlight: u32,
+    shadow: u32,
+}
+
+fn button_style(kind: ButtonKind, th: Theme) -> ButtonStyle {
+    const WHITE: u32 = 0xffffff;
+    const BLACK: u32 = 0x000000;
+    match kind {
+        ButtonKind::Primary => ButtonStyle {
+            top: mix_color(th.green, WHITE, 0.18),
+            bottom: mix_color(th.green, BLACK, 0.08),
+            hover_top: mix_color(th.green, WHITE, 0.28),
+            hover_bottom: th.green,
+            pressed: mix_color(th.green, BLACK, 0.18),
+            border: mix_color(th.green, WHITE, 0.30),
+            hover_border: mix_color(th.green, WHITE, 0.48),
+            fg: th.on_accent,
+            highlight: with_alpha(WHITE, 0x2e),
+            shadow: with_alpha(th.green, 0x55),
+        },
+        ButtonKind::Warning => ButtonStyle {
+            top: mix_color(th.warn_btn, th.yellow, 0.12),
+            bottom: mix_color(th.warn_btn, BLACK, 0.10),
+            hover_top: mix_color(th.warn_btn, th.yellow, 0.22),
+            hover_bottom: mix_color(th.warn_btn, th.yellow, 0.06),
+            pressed: mix_color(th.warn_btn, BLACK, 0.24),
+            border: mix_color(th.warn_btn, th.yellow, 0.42),
+            hover_border: mix_color(th.warn_btn, th.yellow, 0.62),
+            fg: th.yellow,
+            highlight: with_alpha(WHITE, 0x1c),
+            shadow: with_alpha(th.yellow, 0x30),
+        },
+        ButtonKind::Neutral => ButtonStyle {
+            top: mix_color(th.dark_btn, WHITE, 0.05),
+            bottom: th.dark_btn,
+            hover_top: mix_color(th.dark_btn, th.blue, 0.16),
+            hover_bottom: mix_color(th.dark_btn, th.blue, 0.08),
+            pressed: mix_color(th.dark_btn, BLACK, 0.16),
+            border: th.border,
+            hover_border: mix_color(th.border, th.blue, 0.65),
+            fg: th.text,
+            highlight: with_alpha(WHITE, 0x12),
+            shadow: with_alpha(BLACK, 0x38),
+        },
+    }
+}
+
+fn button_inner(
+    id: &'static str,
+    label: SharedString,
+    icon: Option<&'static [u8]>,
+    th: Theme,
+    kind: ButtonKind,
+) -> Stateful<Div> {
+    let s = button_style(kind, th);
+    let mut button = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .justify_center()
+        .gap(px(6.))
+        .px(px(14.))
+        .py(px(8.))
+        .rounded_lg()
+        .border_1()
+        .border_color(rgb(s.border))
+        .bg(linear_gradient(
+            180.0,
+            linear_color_stop(rgb(s.top), 0.0),
+            linear_color_stop(rgb(s.bottom), 1.0),
+        ))
+        .shadow(vec![
+            BoxShadow::new(px(0.), px(1.), rgba(s.highlight).into()).inset(),
+            BoxShadow::new(px(0.), px(3.), rgba(s.shadow).into())
+                .blur_radius(px(10.))
+                .spread_radius(px(-2.)),
+        ])
+        .text_sm()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(s.fg))
+        .cursor_pointer()
+        .hover(move |style| {
+            style
+                .bg(linear_gradient(
+                    180.0,
+                    linear_color_stop(rgb(s.hover_top), 0.0),
+                    linear_color_stop(rgb(s.hover_bottom), 1.0),
+                ))
+                .border_color(rgb(s.hover_border))
+        })
+        .active(move |style| style.bg(rgb(s.pressed)).shadow_none());
+    if let Some(icon_data) = icon {
+        button = button.child(
+            svg()
+                .data(icon_data)
+                .w(px(15.))
+                .h(px(15.))
+                .flex_none()
+                .text_color(rgb(s.fg)),
+        );
+    }
+    button.child(label)
+}
+
 pub(crate) fn button(
     id: &'static str,
     label: impl Into<SharedString>,
-    bg: u32,
-    fg: u32,
+    th: Theme,
+    kind: ButtonKind,
 ) -> Stateful<Div> {
-    div()
-        .id(id)
-        .px_3()
-        .py_2()
-        .rounded_md()
-        .bg(rgb(bg))
-        .text_sm()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(fg))
-        .cursor_pointer()
-        .hover(|style| style.opacity(0.9))
-        .child(label.into())
+    button_inner(id, label.into(), None, th, kind)
+}
+
+pub(crate) fn button_with_icon(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    icon: &'static [u8],
+    th: Theme,
+    kind: ButtonKind,
+) -> Stateful<Div> {
+    button_inner(id, label.into(), Some(icon), th, kind)
 }
 
 /// Pill-shaped toggle button: a mini switch track with a spring-animated knob

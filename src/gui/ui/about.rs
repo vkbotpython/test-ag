@@ -11,7 +11,7 @@ use crate::gui::constants::CARD_NUMBER;
 use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::{button, feature_card, pill, social_card};
+use crate::gui::ui::widgets::{ButtonKind, button, feature_card, pill, social_card};
 
 impl AppView {
     pub(crate) fn render_about(&self, th: Theme, cx: &mut Context<Self>) -> Div {
@@ -421,7 +421,7 @@ impl AppView {
             )
             .child(
                 div().flex().justify_end().child(
-                    button("about-close", self.tr(Text::Close), th.green, th.on_accent)
+                    button("about-close", self.tr(Text::Close), th, ButtonKind::Primary)
                         .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                 ),
             )

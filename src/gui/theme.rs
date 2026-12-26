@@ -119,6 +119,24 @@ impl ThemeKind {
     }
 }
 
+/// Blend two 0xRRGGBB colors: `t = 0` gives `a`, `t = 1` gives `b`.
+#[cfg(feature = "gui")]
+pub fn mix_color(a: u32, b: u32, t: f32) -> u32 {
+    let t = t.clamp(0.0, 1.0);
+    let channel = |shift: u32| -> u32 {
+        let ca = ((a >> shift) & 0xff) as f32;
+        let cb = ((b >> shift) & 0xff) as f32;
+        (ca + (cb - ca) * t).round() as u32
+    };
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+/// Turns a 0xRRGGBB color plus an alpha byte into an 0xRRGGBBAA color.
+#[cfg(feature = "gui")]
+pub fn with_alpha(color: u32, alpha: u8) -> u32 {
+    ((color & 0x00ff_ffff) << 8) | alpha as u32
+}
+
 /// Smoothly blends two themes. Works for both RGB colors (0xRRGGBB) and
 /// RGBA colors (0xRRGGBBAA) because every channel is interpolated independently.
 #[cfg(feature = "gui")]

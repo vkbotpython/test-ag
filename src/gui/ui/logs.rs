@@ -10,7 +10,7 @@ use open_ag_patcher::interaction::LogLevel;
 use crate::gui::app::{AppView, LOG_ANIM_SECS, ease_out_cubic};
 use crate::gui::i18n::Text;
 use crate::gui::models::LogContent;
-use crate::gui::ui::widgets::button;
+use crate::gui::ui::widgets::{ButtonKind, button};
 
 /// Разбивает строку лога на сегменты: (фрагмент, является_ссылкой).
 /// Фрагментами-ссылками считаются URL, начинающиеся с http:// или https://.
@@ -58,7 +58,7 @@ impl AppView {
                             .child(self.tr(Text::Output)),
                     )
                     .child(
-                        button("clear-logs", clear_label, th.dark_btn, th.text).on_click(
+                        button("clear-logs", clear_label, th, ButtonKind::Neutral).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.logs.clear();
                                 cx.notify();

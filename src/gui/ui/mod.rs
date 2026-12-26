@@ -18,7 +18,7 @@ use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::PathKind;
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::{button, pill, toggle_button};
+use crate::gui::ui::widgets::{ButtonKind, button, pill, toggle_button};
 
 impl AppView {
     /// Custom always-visible scrollbar for the targets list. GPUI does not draw
@@ -248,7 +248,7 @@ impl Render for AppView {
                             ),
                     )
                     .child(
-                        button("vsagy-path", set_path_label, th.dark_btn, th.text).on_click(
+                        button("vsagy-path", set_path_label, th, ButtonKind::Neutral).on_click(
                             cx.listener(|this, _, _, cx| {
                                 this.open_custom_path(PathKind::VscodeAgy, cx);
                             }),

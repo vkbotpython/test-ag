@@ -10,7 +10,7 @@ use crate::gui::i18n::Text;
 use crate::gui::icons;
 use crate::gui::models::{Modal, PathKind};
 use crate::gui::theme::Theme;
-use crate::gui::ui::widgets::{button, input_content};
+use crate::gui::ui::widgets::{ButtonKind, button, button_with_icon, input_content};
 
 fn modal_shadow(th: Theme) -> Vec<BoxShadow> {
     vec![
@@ -115,56 +115,30 @@ impl AppView {
                     .justify_end()
                     .gap_2()
                     .child(
-                        div()
-                            .id("modal-no")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px_4()
-                            .py_2()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(rgb(th.border))
-                            .bg(rgb(th.dark_btn))
-                            .cursor_pointer()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(th.text))
-                            .hover(|style| style.bg(rgb(th.hover_bg)))
-                            .child(div().text_lg().text_color(rgb(th.muted)).child("×"))
-                            .child(no_label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let _ = reply_no.send_blocking(false);
-                                this.close_modal(cx);
-                            })),
+                        button_with_icon(
+                            "modal-no",
+                            no_label,
+                            icons::CROSS,
+                            th,
+                            ButtonKind::Neutral,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = reply_no.send_blocking(false);
+                            this.close_modal(cx);
+                        })),
                     )
                     .child(
-                        div()
-                            .id("modal-yes")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .px_4()
-                            .py_2()
-                            .rounded_lg()
-                            .bg(rgb(th.green))
-                            .cursor_pointer()
-                            .text_sm()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(th.on_accent))
-                            .hover(|style| style.opacity(0.9))
-                            .child(
-                                svg()
-                                    .data(icons::CHECK)
-                                    .w(px(15.))
-                                    .h(px(15.))
-                                    .text_color(rgb(th.on_accent)),
-                            )
-                            .child(yes_label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let _ = reply_yes.send_blocking(true);
-                                this.close_modal(cx);
-                            })),
+                        button_with_icon(
+                            "modal-yes",
+                            yes_label,
+                            icons::CHECK,
+                            th,
+                            ButtonKind::Primary,
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let _ = reply_yes.send_blocking(true);
+                            this.close_modal(cx);
+                        })),
                     );
 
                 div()
@@ -261,8 +235,8 @@ impl AppView {
                             button(
                                 "captcha-cancel",
                                 self.tr(Text::Cancel),
-                                th.neutral_btn,
-                                th.text,
+                                th,
+                                ButtonKind::Neutral,
                             )
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if let Some(Modal::Captcha { reply, .. }) = this.modal.take() {
@@ -275,8 +249,8 @@ impl AppView {
                             button(
                                 "captcha-submit",
                                 self.tr(Text::Submit),
-                                th.green,
-                                th.on_accent,
+                                th,
+                                ButtonKind::Primary,
                             )
                             .on_click(cx.listener(|this, _, _, cx| this.submit_captcha(cx))),
                         ),
@@ -489,53 +463,25 @@ impl AppView {
                             .items_center()
                             .gap_2()
                             .child(
-                                div()
-                                    .id("path-cancel")
-                                    .px_4()
-                                    .py_2()
-                                    .rounded_lg()
-                                    .border_1()
-                                    .border_color(rgb(th.border))
-                                    .bg(rgb(th.dark_btn))
-                                    .cursor_pointer()
-                                    .text_sm()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(th.text))
-                                    .hover(|style| style.bg(rgb(th.hover_bg)))
-                                    .child(cancel_label)
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.close_modal(cx)),
-                                    ),
+                                button(
+                                    "path-cancel",
+                                    cancel_label,
+                                    th,
+                                    ButtonKind::Neutral,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                             )
                             .child(
-                                div()
-                                    .id("path-save")
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .px_4()
-                                    .py_2()
-                                    .rounded_lg()
-                                    .bg(rgb(th.green))
-                                    .cursor_pointer()
-                                    .hover(|style| style.opacity(0.9))
-                                    .child(
-                                        svg()
-                                            .data(icons::CHECK)
-                                            .w(px(15.))
-                                            .h(px(15.))
-                                            .text_color(rgb(th.on_accent)),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(th.on_accent))
-                                            .child(apply_label),
-                                    )
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.submit_custom_path(cx)
-                                    })),
+                                button_with_icon(
+                                    "path-save",
+                                    apply_label,
+                                    icons::CHECK,
+                                    th,
+                                    ButtonKind::Primary,
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.submit_custom_path(cx)
+                                })),
                             ),
                     );
 

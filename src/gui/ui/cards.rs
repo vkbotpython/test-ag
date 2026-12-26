@@ -2,8 +2,9 @@ use gpui::{Context, Div, FontWeight, div, prelude::*, px, rgb, svg};
 
 use crate::gui::app::AppView;
 use crate::gui::i18n::Text;
+use crate::gui::icons;
 use crate::gui::models::{PathKind, TargetCard};
-use crate::gui::ui::widgets::{button, pill};
+use crate::gui::ui::widgets::{ButtonKind, button_with_icon, pill};
 
 impl AppView {
     pub(crate) fn render_card(
@@ -56,27 +57,42 @@ impl AppView {
         let patch_label = self.tr(Text::Patch);
         let restore_label = self.tr(Text::Restore);
         let path_label = self.tr(Text::SetPath);
-        let mut patch_btn = button(patch_id, patch_label, th.green, th.on_accent).on_click(
-            cx.listener(move |this, _, _, cx| match patch_action {
-                0 => this.on_patch_ide(cx),
-                1 => this.on_patch_manager(cx),
-                2 => this.on_patch_agy(cx),
-                _ => this.on_patch_vscode(cx),
-            }),
-        );
-        let mut restore_btn = button(restore_id, restore_label, th.warn_btn, th.text).on_click(
-            cx.listener(move |this, _, _, cx| match restore_action {
-                0 => this.on_restore_ide(cx),
-                1 => this.on_restore_manager(cx),
-                2 => this.on_restore_agy(cx),
-                _ => this.on_restore_vscode(cx),
-            }),
-        );
-        let mut path_btn = button(path_id, path_label, th.dark_btn, th.text).on_click(cx.listener(
-            move |this, _, _, cx| {
-                this.open_custom_path(path_kind, cx);
-            },
-        ));
+        let mut patch_btn = button_with_icon(
+            patch_id,
+            patch_label,
+            icons::BOLT,
+            th,
+            ButtonKind::Primary,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| match patch_action {
+            0 => this.on_patch_ide(cx),
+            1 => this.on_patch_manager(cx),
+            2 => this.on_patch_agy(cx),
+            _ => this.on_patch_vscode(cx),
+        }));
+        let mut restore_btn = button_with_icon(
+            restore_id,
+            restore_label,
+            icons::RESTORE,
+            th,
+            ButtonKind::Warning,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| match restore_action {
+            0 => this.on_restore_ide(cx),
+            1 => this.on_restore_manager(cx),
+            2 => this.on_restore_agy(cx),
+            _ => this.on_restore_vscode(cx),
+        }));
+        let mut path_btn = button_with_icon(
+            path_id,
+            path_label,
+            icons::FOLDER,
+            th,
+            ButtonKind::Neutral,
+        )
+        .on_click(cx.listener(move |this, _, _, cx| {
+            this.open_custom_path(path_kind, cx);
+        }));
         if actions_disabled {
             patch_btn = patch_btn.opacity(0.6);
             restore_btn = restore_btn.opacity(0.6);
