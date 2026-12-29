@@ -593,7 +593,7 @@ cargo test --test ide_compat -- --skip ide_release_compatibility
 
 Кэш IDE/Manager различает полный URL загрузки, поэтому архивы x64 и ARM64 не подменяют друг друга. Расширение VS Code при выборе `latest` скачивается заново; тест выводит фактическую версию из VSIX. Для повторного использования кэша расширения задайте конкретную `AG_VSCODE_VERSION`.
 
-Актуальные версии для патчера **1.4.0** (после перехода на метод `ineligible → inexigible` из ag-unblock-rs): **Antigravity CLI 1.6.3** (все 6 архивов релиза), **Antigravity App / Manager 2.43.0** (`language_server`, архив `.deb`), **Antigravity IDE (Standalone) 2.10.0** (`main.js`) и **расширение VS Code 1.14.0** (`extension.js`). Проверяются применение патча, распознавание результата и повторное применение; для бинарей — также откат, для JavaScript — `node --check`.
+Проверено **29.12.2026** для патчера **1.4.0** (метод `ineligible → inexigible` из ag-unblock-rs): **Antigravity CLI 1.6.5** (все 6 архивов релиза: Linux/macOS/Windows × x64/ARM64), **Antigravity App / Manager 2.43.1** (`language_server`, Linux x64, архив `.deb`), **Antigravity IDE (Standalone) 2.10.0** (`main.js`, Linux x64/ARM64) и **расширение VS Code 1.14.0** (`extension.js`). Проверяются применение патча, распознавание результата и повторное применение; для бинарей и IDE — также побайтово точный откат, для JavaScript — `node --check`. Это проверка совместимости локальных файлов, а не доступности Google API для конкретного аккаунта.
 
 ## 🔍 Логика поиска файла
 

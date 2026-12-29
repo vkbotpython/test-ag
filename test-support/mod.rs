@@ -14,7 +14,10 @@ pub fn skip(reason: &str) {
     eprintln!("[SKIP] {reason}");
 }
 
+#[allow(deprecated)]
 pub fn http_agent(timeout_secs: u64) -> ureq::Agent {
+    // Как и в приложении, явно выбираем TLS-провайдер для rustls-no-provider.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(timeout_secs)))
         .build()
