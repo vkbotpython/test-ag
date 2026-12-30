@@ -22,13 +22,13 @@ https://antigravity.google/download меняет версию и сборку �
 
 ```bash
 # только офлайн-тесты (синтетика, discovery, кэш)
-cargo test --test ide_compat -- --skip ide_release_compatibility
+cargo test --locked --no-default-features --test ide_compat -- --skip release_compatibility
 
 # полный тест с загрузкой Antigravity IDE (~195 МБ)
-cargo test --test ide_compat
+cargo test --locked --no-default-features --test ide_compat -- --nocapture
 
 # отдельный тест
-cargo test --test ide_compat synthetic_gate
+cargo test --locked --no-default-features --test ide_compat synthetic_gate
 ```
 
 Переменные окружения:
@@ -76,18 +76,9 @@ cargo test --test ide_compat synthetic_gate
 3. Прогоните тест: патч меняет файл, `is_already_patched()` истинна, повтор
    ничего не меняет, `revert_in_place()` возвращает исходник, `node --check`
    проходит.
-4. Обновите версию в `README.md`, `Cargo.toml` и `src/constants.rs` (если
-   релизный гейт изменился). Комментарии в коде — на русском (конвенция репозитория).
+4. Если изменилась совместимость, обновите сведения о проверенной версии IDE
+   в `README.md`. Версию самого патчера меняйте при его выпуске.
 
-## 5. Другие гейты репозитория
+## 5. Связанные инструкции
 
-| Папка | Что проверяет | Патчер |
-|---|---|---|
-| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `src/agy/patcher.rs` + `src/utils/literal.rs` |
-| `test-vscode` | `extension.js` расширения VS Code | `src/vscode/patcher.rs` |
-| `test-ide` | `main.js` Antigravity IDE (Standalone) | `src/ide/patcher.rs` |
-| `test-manager` | `language_server` Antigravity App | `src/manager/patcher.rs` + `src/utils/literal.rs` |
-
-Все тесты — Rust integration tests, скачанные архивы в git не коммитятся.
-Новые папки тестов должны содержать `AGENTS.md` и `.rs`-тест, подключённый
-через `[[test]]` в `Cargo.toml`.
+[Все тестовые цели](../AGENTS.md) · [Общий код, кэш и обработка `[SKIP]`](../test-support/AGENTS.md)

@@ -16,7 +16,11 @@ Marketplace. Google минифицирует `extension.js` и меняет им
 ## 2. Запуск
 
 ```bash
-cargo test --test vscode_compat
+# локальные тесты обоих форматов без загрузки VSIX
+cargo test --locked --no-default-features --test vscode_compat -- --skip release_compatibility
+
+# полный тест с загрузкой VSIX
+cargo test --locked --no-default-features --test vscode_compat -- --nocapture
 ```
 
 Переменные окружения:
@@ -68,18 +72,9 @@ Regex для старого и нового формата реализован�
 4. Проверить: ровно одно совпадение каждого якоря в новом файле, патч меняет
    файл, `is_already_patched()` истинна, повторный патч ничего не меняет,
    `node --check` проходит.
-5. Обновить упоминание версии в `README.md` и bump `VERSION` в `src/constants.rs`
-   и `Cargo.toml`.
+5. Если изменилась совместимость, обновить сведения о проверенной версии
+   расширения в `README.md`. Версию самого патчера менять при его выпуске.
 
-## 5. Другие гейты репозитория
+## 5. Связанные инструкции
 
-| Папка | Что проверяет | Патчер |
-|---|---|---|
-| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `src/agy/patcher.rs` + `src/utils/literal.rs` |
-| `test-vscode` | `extension.js` расширения VS Code | `src/vscode/patcher.rs` |
-| `test-ide` | `main.js` Antigravity IDE (Standalone) | `src/ide/patcher.rs` |
-| `test-manager` | `language_server` Antigravity App | `src/manager/patcher.rs` + `src/utils/literal.rs` |
-
-Все тесты — Rust integration tests, скачанные архивы в git не коммитятся.
-Новые папки тестов должны содержать `AGENTS.md` и `.rs`-тест, подключённый
-через `[[test]]` в `Cargo.toml`.
+[Все тестовые цели](../AGENTS.md) · [Общий код, кэш и обработка `[SKIP]`](../test-support/AGENTS.md)

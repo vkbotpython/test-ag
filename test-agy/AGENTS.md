@@ -21,13 +21,13 @@
 
 ```bash
 # только офлайн-тесты литерала (без сети)
-cargo test --test agy_compat -- --skip cli_release_compatibility
+cargo test --locked --no-default-features --test agy_compat -- --skip release_compatibility
 
-# полный тест с загрузкой всех релизов CLI (~800 МБ)
-cargo test --test agy_compat
+# полный тест с загрузкой сборок одного релиза CLI (~800 МБ)
+cargo test --locked --no-default-features --test agy_compat -- --nocapture
 
 # отдельный тест
-cargo test --test agy_compat status_detection
+cargo test --locked --no-default-features --test agy_compat status_detection
 ```
 
 Переменные окружения:
@@ -76,15 +76,6 @@ cargo test --test agy_compat status_detection
   зависимости проекта.
 - Комментарии в коде — на русском (конвенция репозитория).
 
-## 6. Другие гейты репозитория
+## 6. Связанные инструкции
 
-| Папка | Что проверяет | Патчер |
-|---|---|---|
-| `test-agy` | Бинарь CLI (`antigravity` / `agy`) | `src/agy/patcher.rs` + `src/utils/literal.rs` |
-| `test-vscode` | `extension.js` расширения VS Code | `src/vscode/patcher.rs` |
-| `test-ide` | `main.js` Antigravity IDE (Standalone) | `src/ide/patcher.rs` |
-| `test-manager` | `language_server` Antigravity App | `src/manager/patcher.rs` + `src/utils/literal.rs` |
-
-Все тесты — Rust integration tests, скачанные архивы в git не коммитятся.
-Новые папки тестов должны содержать `AGENTS.md` и `.rs`-тест, подключённый
-через `[[test]]` в `Cargo.toml`.
+[Все тестовые цели](../AGENTS.md) · [Общий код, кэш и обработка `[SKIP]`](../test-support/AGENTS.md)
